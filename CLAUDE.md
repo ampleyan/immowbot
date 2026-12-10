@@ -84,11 +84,35 @@ black .
 
 ## Key Components
 
-1. **ImmowebScraper** (`src/scraper.py`): Handles web scraping with Selenium, extracts property details including price, location, EPC score, surface area, and other characteristics
+Two layers: the legacy CLI (`main.py`, `src/analyzer.py`, `src/exporter.py`) and the buyer web app (`src/buyer/`), which is the active product.
 
-2. **PropertyAnalyzer** (`src/analyzer.py`): Analyzes scraped data to generate statistics, price distributions, location comparisons, and market insights
+- `src/buyer/api.py` - FastAPI `app` (SSE progress, auth); serves built Vue app from `frontend/dist`
+- `src/buyer/collector.py`, `collection_runner.py`, `scheduler.py` - listing collection runs (incl. delta search)
+- `src/buyer/property_store.py`, `database.py`, `postgres_migrations.py` - storage (Postgres, with SQLite legacy/importer)
+- `src/buyer/property_scoring.py`, `smart_lists.py`, `commute.py`, `duplicate_detection.py` - scoring and filtering
+- `src/scrapers/` - immoweb, immoscoop, zimmo, immovlan, realo (contract enforced by `tests/test_source_data_contract.py`, `test_portal_registry.py`)
+- `frontend/` - Vue 3 + Pinia + Vite + Leaflet
+- Domain terms (Listing, Passing/Excluded listing, Delta search, Map view) are defined in `CONTEXT.md`; use them.
 
-3. **DataExporter** (`src/exporter.py`): Exports analysis results to Excel with multiple sheets and creates visualization charts
+## Dev, Test and Release Commands
+
+```bash
+# Run the buyer API locally
+python -m uvicorn src.buyer.api:app --port 8000
+python run_scheduler.py        # background collection scheduler
+python run_dashboard.py        # Streamlit dashboard
+
+# Python tests (unittest-style, run with pytest)
+python -m pytest tests/test_translator.py -q
+# Postgres tests need: docker-compose -f docker-compose.test.yml up -d postgres-test
+# (127.0.0.1:55432; DSN override via POSTGRES_TEST_DSN, must be loopback + dbname immowbot_test*)
+
+# Frontend (cd frontend)
+npm run dev | npm run test:unit | npm run test:e2e | npm run type-check | npm run lint | npm run format
+
+# Release: ./bump.sh bumps the minor in VERSION, commits and pushes
+# (push to master triggers deploy.yml -> ghcr.io image)
+```
 
 ## Data Fields Extracted
 
@@ -103,7 +127,10 @@ black .
 
 ## Local Development with Prod DB
 
-The app uses SQLite at `data/buyer.db` (gitignored). To work with prod data from KODISRV:
+Storage is Postgres (`DATABASE_MODE`, `DATABASE_DSN` in `.env`); `data/buyer.db` is legacy SQLite, imported via `scripts/import_sqlite_to_postgres.py`.
+Local: `docker-compose -f docker-compose-mac.yml up --build` -> http://localhost:666 (see `LAUNCH.md`). Prod (KODISRV) uses `docker-compose.yml`.
+Migrations live in `migrations/NNN_*.sql`; apply with `scripts/migrate_postgres.py`. Keep them idempotent.
+The `db-pull.sh` / `db-push.sh` flow below is the old SQLite workflow; do not run `db-push.sh` without asking.
 
 ```bash
 # Pull prod DB before starting
@@ -119,6 +146,13 @@ docker-compose -f docker-compose-mac.yml up --build
 Requires KODISRV SMB share mounted at `/Volumes/ampleyan` (connect via Finder → Cmd+K → `smb://ampleyan@KODISRV._smb._tcp.local/ampleyan`).
 
 The DB path can be overridden via `DB_PATH` env var if needed.
+
+## Gotchas
+
+- `AGENTS.md` duplicates much of this file for Codex; keep the two in sync, or point one at the other.
+- `.env` and `LAUNCH.md` contain dev tokens/DSNs; never commit real credentials.
+- Large data artifacts (`*.dump`, `*.xlsx`, `*.json` snapshots, `data/buyer.db`) sit in the repo root; ignore them and don't open them whole.
+- Scraping needs Chromium (`CHROME_BIN`, `CHROMEDRIVER_BIN` in Docker); some portals use `undetected-chromedriver`.
 
 ## Technical Notes
 
