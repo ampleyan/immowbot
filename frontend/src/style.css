@@ -1896,3 +1896,58 @@ html.theme-vlaams .settings-status.is-error, html.theme-vlaams .settings-error {
   .pipeline-card-controls :is(select, button), .pipeline-rating button { min-height: 44px; }
   .search-input { font-size: 1rem; }
 }
+
+.home-search-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; margin-bottom:1.6rem; }
+.home-search-choices a { display:grid; gap:.35rem; padding:1rem; border:1px solid #D498B5; border-radius:10px; text-decoration:none; background:#fff; color:#4A102A; }
+.home-search-choices a:hover { background:#FFF0F7; }
+.home-search-choices strong { font-size:1.12rem; }
+.home-search-choices span { font-size:.85rem; }
+.home-buy-heading { font-size:1.05rem; margin-bottom:.55rem; }
+.rental-monthly-total { display:grid; gap:.25rem; padding:.75rem; background:#fff4f9; color:#4a102a; border-radius:8px; margin:.6rem 0; }
+.rental-monthly-total span { font-size:.8rem; }
+@media(max-width:480px) { .home-search-choices { grid-template-columns:1fr; } }
+
+.buy-settings-dialog { position:fixed; inset:0; margin:auto; width:min(600px,calc(100% - 24px)); max-height:85dvh; border:0; border-radius:12px; box-shadow:0 12px 40px #240a1e55; }
+.buy-settings-dialog::backdrop { background:#260f2290; }
+.buy-settings-dialog .sidebar { position:static; width:100%; min-width:0; max-width:none; height:auto; max-height:85dvh; transform:none; }
+.buy-settings-dialog .sidebar-mobile-close { display:flex; font-size:1.4rem; }
+
+.workspace-header { flex-shrink:0; background:#fff; border-bottom:1px solid #E5CFDA; color:#4A102A; }
+.workspace-header-row,.workspace-switcher,.workspace-utilities,.workspace-tabs { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem; }
+.workspace-header-row { justify-content:space-between; padding:.45rem 1rem; }
+.workspace-switcher { gap:.45rem; }
+.workspace-link,.workspace-utility-link,.workspace-tabs a,.workspace-tabs button { display:inline-flex; align-items:center; justify-content:center; min-height:40px; padding:.35rem .75rem; border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; font-weight:600; text-decoration:none; cursor:pointer; }
+.workspace-link { min-width:62px; background:#FFF1F8; }
+.workspace-link.is-selected { color:#fff; background:#7A1745; }
+.workspace-tabs { padding:.15rem 1rem; border-top:1px solid #F1DFE8; }
+.workspace-tabs [aria-current="page"],.workspace-utility-link[aria-current="page"] { text-decoration:underline; text-underline-offset:.35em; }
+.workspace-header :is(a,button):focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+html.theme-vlaams .workspace-header { background:#1b1913; color:#f4e3b1; border-color:#4b4025; }
+html.theme-vlaams .workspace-link { background:#302713; }
+html.theme-vlaams .workspace-link.is-selected { background:#f5c400; color:#171300; }
+@media (max-width:720px) { .workspace-header-row,.workspace-tabs { padding-inline:.45rem; } .workspace-header :is(a,button) { min-height:44px; } }
+
+.workspace-tabs .workspace-search-action { margin-inline-start:auto; background:#7A1745; color:#fff; }
+html.theme-vlaams .workspace-tabs .workspace-search-action { background:#f5c400; color:#171300; }
+@media (max-width:480px) { .workspace-tabs .workspace-search-action { margin-inline-start:0; } }
+
+.buy-settings-dialog .sidebar { background:#fff; color:#4A102A; overflow:hidden; }
+.buy-settings-dialog .sidebar-header { flex-shrink:0; justify-content:space-between; padding:1rem; border-bottom:1px solid #E5CFDA; }
+.buy-settings-dialog .sidebar-title,.buy-settings-dialog .sidebar-section-toggle,.buy-settings-dialog .sidebar-subgroup-toggle,.buy-settings-dialog .sidebar-section label,.buy-settings-dialog .sidebar-mobile-close { color:#4A102A; }
+.buy-settings-dialog .sidebar-title { font-size:1.25rem; font-weight:700; }
+.buy-settings-dialog .sidebar-subtitle,.buy-settings-dialog .sidebar-section-summary { color:#66535D; font-size:.85rem; }
+.buy-settings-dialog .sidebar-mobile-close { font-size:.85rem; min-height:40px; padding:.35rem .7rem; }
+.buy-settings-dialog .buy-settings-fields { overflow:auto; min-height:0; }
+.search-settings-section { font-size:1rem; margin-bottom:.65rem; }
+.buy-core-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+.buy-core-filters input { margin-top:.3rem; }
+.buy-settings-dialog .sidebar-section input:not([type="checkbox"]),.buy-settings-dialog .sidebar-section select { color:#23141C; background:#fff; border:1px solid #D7BCCA; }
+.buy-settings-dialog .sidebar-action-row-section { position:static; flex-shrink:0; margin:0; padding:.75rem 1rem; background:#fff; border-top:1px solid #E5CFDA; }
+.buy-settings-dialog .sidebar-action-row { display:flex; flex-wrap:wrap; gap:.5rem; justify-content:flex-end; }
+.buy-settings-dialog .sidebar-action-row button { min-height:44px; }
+.buy-settings-dialog .sidebar-save-msg { color:#7A1745; border-color:#D7BCCA; }
+.buy-settings-dialog .sidebar-save-msg { margin-top:.55rem; }
+
+.rental-workflow-filters { margin-bottom:.5rem; }
+.rental-workflow-filters summary { cursor:pointer; padding:.45rem 0; }
+html.theme-vlaams .home-search-choices a { background:#231f15; border-color:#726016; color:#f4e3b1; }

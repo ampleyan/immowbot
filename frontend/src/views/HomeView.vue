@@ -53,7 +53,7 @@ onMounted(loadDashboard)
   <main class="home-dashboard">
     <header class="home-hero">
       <div>
-        <h1>Your property search</h1>
+        <h1>Find your next home</h1>
         <p class="home-intro">A focused view of the listings that changed, arrived, or need a follow-up.</p>
       </div>
       <div :class="['home-run-status', { running: collectionState.alive }]" role="status">
@@ -62,13 +62,11 @@ onMounted(loadDashboard)
       </div>
     </header>
 
-    <section class="home-rent" aria-labelledby="home-rent-heading">
-      <div>
-        <h2 id="home-rent-heading">Looking for a rental?</h2>
-        <p>Search rental listings by location and monthly budget.</p>
-      </div>
-      <RouterLink class="home-rent-link" to="/rent">Find rentals <span aria-hidden="true">→</span></RouterLink>
+    <section class="home-search-choices" aria-label="Choose a property search">
+      <RouterLink to="/active"><strong>Buy a home</strong><span>Browse properties for sale</span></RouterLink>
+      <RouterLink to="/rent"><strong>Rent a home</strong><span>Browse rentals by monthly budget</span></RouterLink>
     </section>
+    <h2 class="home-buy-heading">Buying overview</h2>
 
     <div v-if="error" class="home-error" role="alert">{{ error }}</div>
 
@@ -126,14 +124,6 @@ onMounted(loadDashboard)
 .home-run-status.running { color: #047857; border-color: #a7f3d0; background: #ecfdf3; }
 .home-status-dot { width: 0.5rem; height: 0.5rem; background: #98a2b3; border-radius: 50%; }
 .running .home-status-dot { background: #10b981; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.14); }
-.home-rent { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; margin-bottom: 1.25rem; padding: 1rem; border: 1px solid #E5B6CE; border-radius: 10px; background: #FFF4F9; color: #4A102A; }
-.home-rent h2 { font-size: 1.05rem; line-height: 1.3; }
-.home-rent p { font-size: .85rem; margin-top: .25rem; }
-.home-rent-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: .5rem 1rem; border-radius: 7px; background: #7A1745; color: #fff; font-weight: 700; text-decoration: none; }
-.home-rent-link:hover { background: #631137; }
-.home-rent-link:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
-:global(html.theme-vlaams) .home-rent { border-color: #726016; background: #26210E; color: #F7E8A6; }
-:global(html.theme-vlaams) .home-rent-link { background: #F5C400; color: #171300; }
 .home-error { color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
 .home-loading { display: flex; align-items: center; gap: 0.55rem; color: #667085; font-size: 0.82rem; padding: 0.15rem 0 0.65rem; }
 .home-loading-spinner { width: 0.95rem; height: 0.95rem; flex: 0 0 auto; border: 2px solid #F0C4D8; border-top-color: #E83E8C; border-radius: 50%; animation: home-loading-spin 0.75s linear infinite; }

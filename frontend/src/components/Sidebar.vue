@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { api } from '../api.js'
 import ScrapeProgress from './ScrapeProgress.vue'
 
@@ -12,6 +12,7 @@ const emit = defineEmits(['close-mobile'])
 const config = ref(null)
 const saving = ref(false)
 const saveMsg = ref('')
+const starting = ref(false)
 
 const form = ref({
   postcodes: '',
@@ -44,20 +45,15 @@ const ALL_EPC = ['A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
 const ALL_PORTALS = ['immoweb', 'zimmo', 'immoscoop', 'realo', 'immovlan']
 const ALL_PROPERTY_TYPES = ['house', 'apartment', 'duplex', 'penthouse', 'ground floor']
 
-const searchSummary = computed(() => {
-  const postcode = form.value.postcodes || 'Any area'
-  const price = Number(form.value.max_price || 0).toLocaleString('nl-BE')
-  return `${postcode} · €${price} max · ${form.value.min_surface_area || 0} m²+ · ${form.value.min_bedrooms || 0} bd+`
-})
 async function loadConfig() {
   try {
     const c = await api.getConfig()
     config.value = c
     form.value = {
       postcodes: (c.postcodes || []).join(', '),
-      max_price: c.max_price || 385000,
-      min_surface_area: c.min_surface_area || 80,
-      min_bedrooms: c.min_bedrooms || 2,
+      max_price: c.max_price ?? null,
+      min_surface_area: c.min_surface_area ?? null,
+      min_bedrooms: c.min_bedrooms ?? null,
       outdoor_features: [...(c.outdoor_features || [])],
       building_age: c.building_age || 'any',
       min_construction_year: c.min_construction_year || null,
@@ -79,7 +75,9 @@ async function loadConfig() {
       debt_service_ratio: (c.debt_service_ratio ?? 0.4) * 100,
       loan_to_value: (c.loan_to_value ?? 0.9) * 100,
     }
-  } catch {}
+  } catch {
+    saveMsg.value = 'Error: Could not load buy filters. Try again.'
+  }
 }
 
 
@@ -88,10 +86,10 @@ async function saveConfig() {
   saveMsg.value = ''
   try {
     await api.updateConfig({
-      postcodes: form.value.postcodes.split(',').map(s => s.trim()).filter(Boolean),
+      postcodes: form.value.postcodes.split(/[\s,]+/).filter(Boolean),
       max_price: Number(form.value.max_price) || null,
       min_surface_area: Number(form.value.min_surface_area) || null,
-      min_bedrooms: Number(form.value.min_bedrooms) || null,
+      min_bedrooms: form.value.min_bedrooms === '' || form.value.min_bedrooms == null ? null : Number(form.value.min_bedrooms),
       outdoor_features: form.value.outdoor_features,
       building_age: form.value.building_age,
       min_construction_year: Number(form.value.min_construction_year) || null,
@@ -113,18 +111,38 @@ async function saveConfig() {
       debt_service_ratio: (Number(form.value.debt_service_ratio) || 0) / 100,
       loan_to_value: (Number(form.value.loan_to_value) || 0) / 100,
     })
-    saveMsg.value = 'Saved'
+    saveMsg.value = 'Buy filters saved.'
     window.dispatchEvent(new CustomEvent('search-config-updated'))
-    setTimeout(() => { saveMsg.value = '' }, 2000)
+    return true
   } catch (err) {
-    saveMsg.value = 'Error: ' + err.message
+    saveMsg.value = 'Error: ' + searchError(err, 'Could not save buy filters.')
+    return false
+  } finally {
+    saving.value = false
   }
-  saving.value = false
+}
+
+function searchError(error, fallback) {
+  try {
+    const { detail } = JSON.parse(error.message)
+    return typeof detail === 'string' ? detail : fallback
+  } catch {
+    return fallback
+  }
 }
 
 async function startRun() {
-  await saveConfig()
-  try { await api.startRun() } catch {}
+  if (starting.value || saving.value || collectionState.alive) return
+  starting.value = true
+  try {
+    if (!await saveConfig()) return
+    await api.startRun()
+    saveMsg.value = 'Buy search started.'
+  } catch (error) {
+    saveMsg.value = 'Error: ' + searchError(error, 'Could not start the buy search.')
+  } finally {
+    starting.value = false
+  }
 }
 
 async function cancelRun() {
@@ -143,40 +161,20 @@ function loadSectionState(key, def) {
   return val === null ? def : val === 'true'
 }
 
-const searchOpen = ref(loadSectionState('sidebar-section-search-v3', true))
 const propertyOpen = ref(loadSectionState('sidebar-section-property', true))
 const budgetOpen = ref(loadSectionState('sidebar-section-budget', false))
 const searchOptsOpen = ref(loadSectionState('sidebar-section-search-opts', false))
 
-watch(searchOpen, v => localStorage.setItem('sidebar-section-search-v3', v))
 watch(propertyOpen, v => localStorage.setItem('sidebar-section-property', v))
 watch(budgetOpen, v => localStorage.setItem('sidebar-section-budget', v))
 watch(searchOptsOpen, v => localStorage.setItem('sidebar-section-search-opts', v))
 
-const collapsed = ref(loadSectionState('sidebar-collapsed-v2', true))
 const theme = ref(localStorage.getItem('theme') || 'default')
 const density = ref(localStorage.getItem('density') || 'spacious')
-
-function toggleDensity() {
-  density.value = density.value === 'compact' ? 'spacious' : 'compact'
-  localStorage.setItem('density', density.value)
-  document.documentElement.setAttribute('data-density', density.value)
-}
-
-function expandTo(section) {
-  collapsed.value = false
-  localStorage.setItem('sidebar-collapsed-v2', 'false')
-  if (section === 'search') searchOpen.value = true
-}
 
 async function logout() {
   await api.logout().catch(() => {})
   window.location.reload()
-}
-
-function toggleCollapse() {
-  collapsed.value = !collapsed.value
-  localStorage.setItem('sidebar-collapsed-v2', String(collapsed.value))
 }
 
 function toggleTheme() {
@@ -187,31 +185,31 @@ function toggleTheme() {
 </script>
 
 <template>
-  <aside :class="['sidebar', { collapsed }]">
+  <section class="sidebar">
     <div class="sidebar-header">
-      <div v-if="!collapsed" class="sidebar-title-col">
-        <div class="sidebar-title">Immowbot</div>
-        <div class="sidebar-subtitle">Belgian property search</div>
+      <div class="sidebar-title-col">
+        <h2 class="sidebar-title">Buy search settings</h2>
+        <div class="sidebar-subtitle">Properties for sale</div>
       </div>
-      <button class="sidebar-collapse-btn sidebar-mobile-close" type="button" aria-label="Close menu" @click="emit('close-mobile')">×</button>
+      <button class="sidebar-collapse-btn sidebar-mobile-close" type="button" aria-label="Close menu" @click="emit('close-mobile')">Close</button>
     </div>
 
-    <div v-if="collapsed" class="sidebar-icon-rail">
-      <button class="sidebar-icon-btn" title="Search config" @click="expandTo('search')"><span class="desktop-action-icon">S</span><span class="mobile-action-label">Search settings</span></button>
-      <button class="sidebar-icon-btn" :class="{ alive: collectionState.alive }" :title="collectionState.alive ? 'Stop search' : 'Run search'" :aria-label="collectionState.alive ? 'Stop search' : 'Run search'" @click="collectionState.alive ? cancelRun() : startRun()"><span class="desktop-action-icon">{{ collectionState.alive ? '■' : '▶' }}</span><span class="mobile-action-label">{{ collectionState.alive ? '■ Stop search' : '▶ Run search' }}</span></button>
-    </div>
-
-    <template v-if="!collapsed">
+    <div class="buy-settings-fields">
+      <div v-if="!config && saveMsg" class="sidebar-section">
+        <button type="button" class="btn btn-secondary" @click="loadConfig">Retry loading filters</button>
+      </div>
 
     <div class="sidebar-section">
-      <button class="sidebar-section-toggle" :aria-expanded="searchOpen" @click="searchOpen = !searchOpen">
-        <span>Search config</span>
-        <span class="sidebar-section-summary">{{ searchSummary }}</span>
-        <span aria-hidden="true">{{ searchOpen ? '▲' : '▼' }}</span>
-      </button>
-      <div v-if="searchOpen">
-        <label>Postcodes</label>
-        <input v-model="form.postcodes" type="text" placeholder="2000, 2018, 2060" />
+      <h3 class="search-settings-section">Core filters</h3>
+      <div>
+        <div class="buy-core-filters">
+          <label>Belgian postcodes
+            <input v-model="form.postcodes" type="text" placeholder="2000, 2018" />
+          </label>
+          <label>Max purchase price (€)
+            <input v-model.number="form.max_price" type="number" min="0" step="1" />
+          </label>
+        </div>
 
         <button class="sidebar-subgroup-toggle" @click="propertyOpen = !propertyOpen">
           Property <span>{{ propertyOpen ? '▲' : '▼' }}</span>
@@ -252,11 +250,9 @@ function toggleTheme() {
         </div>
 
         <button class="sidebar-subgroup-toggle" @click="budgetOpen = !budgetOpen">
-          Budget & Quality <span>{{ budgetOpen ? '▲' : '▼' }}</span>
+          Energy and ranking <span>{{ budgetOpen ? '▲' : '▼' }}</span>
         </button>
         <div v-if="budgetOpen" class="sidebar-subgroup-body">
-          <label>Max price (€)</label>
-          <input v-model="form.max_price" type="number" min="0" step="5000" />
 
           <label>EPC labels</label>
           <div class="checkbox-group">
@@ -311,36 +307,6 @@ function toggleTheme() {
       </div>
     </div>
 
-    <div class="sidebar-section sidebar-action-row-section">
-      <div class="sidebar-action-row">
-        <button class="sidebar-icon-action save-action" :disabled="saving" @click="saveConfig" :title="saving ? 'Saving…' : 'Save search settings'">
-          <svg v-if="!saving" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-            <polyline points="17 21 17 13 7 13 7 21"/>
-            <polyline points="7 3 7 8 15 8"/>
-          </svg>
-          <span v-else style="font-size:0.75rem">…</span>
-        </button>
-        <span v-if="saveMsg" class="sidebar-save-msg" :style="{ color: saveMsg.startsWith('Error') ? '#F87171' : '#6EE7B7' }">{{ saveMsg }}</span>
-
-        <template v-if="collectionState.alive">
-          <div class="collection-progress" style="margin-right:0.3rem">
-            {{ collectionState.cancelling ? 'Cancelling…' : `${collectionState.checked}↑ ${collectionState.saved}✓` }}
-          </div>
-          <button class="sidebar-icon-action stop-action" aria-label="Stop search" @click="cancelRun" title="Stop search"><span class="mobile-action-label">■ Stop search</span><span class="desktop-action-icon">■</span></button>
-        </template>
-        <template v-else>
-          <div v-if="collectionState.status && collectionState.status !== 'running'" class="collection-status-inline" style="margin-right:0.3rem">
-            <span v-if="collectionState.status === 'ok' || collectionState.status === 'partial'" style="color:#6EE7B7">✓ {{ collectionState.saved }}</span>
-            <span v-else-if="collectionState.status === 'cancelled'" style="color:#94A3B8">—</span>
-            <span v-else-if="collectionState.status === 'error'" style="color:#F87171">!</span>
-          </div>
-          <button class="sidebar-icon-action run-action" aria-label="Run search" @click="startRun" title="Run search"><span class="mobile-action-label">▶ Run search</span><span class="desktop-action-icon">▶</span></button>
-        </template>
-      </div>
-      <ScrapeProgress :state="collectionState" compact @cancel="cancelRun" />
-    </div>
-
     <div class="sidebar-section sidebar-theme-section">
       <div class="sidebar-flag-wrap">
         <button :class="['sidebar-theme-btn', { active: theme === 'vlaams' }]" type="button" :title="theme === 'vlaams' ? 'Switch to default theme' : 'Switch to Vlaams theme'" @click="toggleTheme">
@@ -349,8 +315,18 @@ function toggleTheme() {
         <span v-if="appVersion" class="sidebar-version-over">v{{ appVersion }}</span>
       </div>
       <button class="sidebar-logout-btn" type="button" title="Sign out" @click="logout">↪</button>
-      <button class="sidebar-collapse-btn" :title="collapsed ? 'Expand' : 'Collapse'" @click="toggleCollapse">{{ collapsed ? '›' : '‹' }}</button>
+
     </div>
-    </template>
-  </aside>
+    </div>
+
+    <div class="sidebar-section sidebar-action-row-section">
+      <div class="sidebar-action-row">
+        <button type="button" class="btn btn-secondary" :disabled="!config || saving || starting" @click="saveConfig">Save buy filters</button>
+        <button type="button" class="btn btn-primary" :disabled="!config || saving || starting || collectionState.alive" @click="startRun">{{ starting ? 'Starting…' : 'Save and run Buy search' }}</button>
+      </div>
+      <p v-if="saveMsg" class="sidebar-save-msg" :role="saveMsg.startsWith('Error') ? 'alert' : 'status'">{{ saveMsg }}</p>
+      <ScrapeProgress :state="collectionState" compact @cancel="cancelRun" />
+    </div>
+
+  </section>
 </template>

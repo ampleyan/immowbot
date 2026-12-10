@@ -23,7 +23,8 @@ const tab = computed(() => {
   if (p === 'tools' || p === 'settings') return 'manage'
   return p
 })
-const activeNavTab = computed(() => tab.value === 'rent-pipeline' ? 'rent' : tab.value === 'listings' && route.query.triage === 'new' ? 'new' : tab.value)
+const isRent = computed(() => tab.value === 'rent' || tab.value === 'rent-pipeline')
+const isNew = computed(() => tab.value === 'listings' && route.query.triage === 'new')
 
 const showHelp = ref(false)
 const authenticated = ref(false)
@@ -40,7 +41,7 @@ async function loadNewPropertyCount() {
 }
 
 const inviteToken = computed(() => route.name === 'register' ? route.params.token : null)
-const mobileMenuOpen = ref(false)
+const searchTools = ref(null)
 const collectionState = ref({ alive: false, checked: 0, saved: 0, portal: '', status: null, error: null, cancelling: false })
 let progressStream = null
 
@@ -53,12 +54,6 @@ function connectProgressStream() {
   progressStream.onerror = () => {
     setTimeout(connectProgressStream, 3000)
   }
-}
-
-function switchTab(t) {
-  const path = t === 'listings' ? '/active' : t === 'new' ? '/active?triage=new' : `/${t}`
-  router.push(path)
-  mobileMenuOpen.value = false
 }
 
 async function markAuthenticated() {
@@ -103,22 +98,37 @@ onUnmounted(() => {
 <template>
   <Register v-if="inviteToken" :token="inviteToken" @authenticated="markAuthenticated(); checkingAuth = false" />
   <Login v-else-if="!checkingAuth && !authenticated" @authenticated="markAuthenticated" />
-  <div v-else-if="authenticated" :class="['app', { 'sidebar-open': mobileMenuOpen }]">
-    <div class="mobile-backdrop" @click="mobileMenuOpen = false" />
-    <Sidebar :collection-state="collectionState" :app-version="appVersion" @close-mobile="mobileMenuOpen = false" />
+  <div v-else-if="authenticated" class="app">
+    <dialog ref="searchTools" class="buy-settings-dialog" aria-label="Buy search settings">
+      <Sidebar :collection-state="collectionState" :app-version="appVersion" @close-mobile="searchTools.close()" />
+    </dialog>
     <div class="main">
       <a class="skip-link" href="#main-content">Skip to content</a>
-      <nav class="tabs" aria-label="Main navigation">
-        <button class="mobile-menu-btn" type="button" aria-label="Open settings" @click="mobileMenuOpen = !mobileMenuOpen">☰</button>
-        <button :class="['tab-btn', { active: activeNavTab === 'home' }]" @click="switchTab('home')">Brief</button>
-        <button :class="['tab-btn', { active: activeNavTab === 'listings' }]" @click="switchTab('listings')">Active</button>
-        <RouterLink class="tab-btn rent-tab" :class="{ active: activeNavTab === 'rent' }" to="/rent">Rent Search</RouterLink>
-        <button :class="['tab-btn', { active: activeNavTab === 'new' }]" @click="switchTab('new')">New (+{{ newPropertyCount }})</button>
-        <button :class="['tab-btn', { active: activeNavTab === 'lists' }]" @click="switchTab('lists')">Lists</button>
-        <button :class="['tab-btn', { active: activeNavTab === 'pipeline' }]" @click="switchTab('pipeline')">Pipeline</button>
-        <button :class="['tab-btn', { active: activeNavTab === 'manage' }]" @click="switchTab('manage')">Manage</button>
-        <button class="help-btn" type="button" @click="showHelp = true" title="Help & What's New">?</button>
-      </nav>
+      <header class="workspace-header">
+        <div class="workspace-header-row">
+          <nav class="workspace-switcher" aria-label="Home and workspaces">
+            <RouterLink class="workspace-utility-link" to="/home" :aria-current="tab === 'home' ? 'page' : undefined">Home</RouterLink>
+            <RouterLink class="workspace-link" :class="{ 'is-selected': !isRent && ['listings', 'lists', 'pipeline'].includes(tab) }" to="/active">Buy</RouterLink>
+            <RouterLink class="workspace-link" :class="{ 'is-selected': isRent }" to="/rent">Rent</RouterLink>
+          </nav>
+          <nav class="workspace-utilities" aria-label="App tools">
+            <RouterLink class="workspace-utility-link" to="/manage" :aria-current="tab === 'manage' ? 'page' : undefined">Manage</RouterLink>
+            <button type="button" class="workspace-utility-link" @click="showHelp = true">Help</button>
+          </nav>
+        </div>
+        <nav v-if="isRent" class="workspace-tabs" aria-label="Rent workspace">
+          <RouterLink to="/rent" :aria-current="tab === 'rent' ? 'page' : undefined">Rent listings</RouterLink>
+          <RouterLink to="/rent-pipeline" :aria-current="tab === 'rent-pipeline' ? 'page' : undefined">Rent pipeline</RouterLink>
+          <RouterLink class="workspace-search-action" to="/rent?settings=open" aria-haspopup="dialog">Rent search settings</RouterLink>
+        </nav>
+        <nav v-else-if="['listings', 'lists', 'pipeline'].includes(tab)" class="workspace-tabs" aria-label="Buy workspace">
+          <RouterLink to="/active" :aria-current="tab === 'listings' && !isNew ? 'page' : undefined">Buy listings</RouterLink>
+          <RouterLink to="/active?triage=new" :aria-current="isNew ? 'page' : undefined">New listings ({{ newPropertyCount }})</RouterLink>
+          <RouterLink to="/lists" :aria-current="tab === 'lists' ? 'page' : undefined">Saved lists</RouterLink>
+          <RouterLink to="/pipeline" :aria-current="tab === 'pipeline' ? 'page' : undefined">Buy pipeline</RouterLink>
+          <button type="button" class="workspace-search-action" aria-haspopup="dialog" @click="searchTools.showModal()">Buy search settings</button>
+        </nav>
+      </header>
       <HelpModal v-if="showHelp" :version="appVersion" @close="showHelp = false" />
       <main id="main-content" class="tab-content" tabindex="-1">
         <HomeView v-if="tab === 'home'" :collection-state="collectionState" />

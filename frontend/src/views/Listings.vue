@@ -335,7 +335,7 @@ function handleKeyboard(event) {
     <ScrapeProgress :state="collectionState" @cancel="api.cancelRun" />
     <div v-if="listingsError" class="data-error" role="alert"><span>{{ listingsError }}</span><button class="btn btn-secondary btn-sm" type="button" @click="loadListings">Retry</button></div>
     <div v-else-if="lastLoadedAt" class="last-updated">Last updated {{ lastLoadedAt.toLocaleTimeString() }}</div>
-    <div class="metrics">
+    <div v-if="!rental" class="metrics">
       <div class="metric-card">
         <div class="metric-label">In store</div>
         <div class="metric-value">{{ listings.length }}</div>
@@ -467,23 +467,26 @@ function handleKeyboard(event) {
         </div>
       </div>
 
-      <div class="status-panel" role="group" aria-label="Status across all stored listings">
-        <span class="status-scope">All stored</span>
-        <button :class="['status-option', { active: review.statusFilter === 'pending' }]" type="button" @click="review.statusFilter = 'pending'">
-          Pending <span>{{ review.statusCounts.pending }}</span>
-        </button>
-        <button v-for="s in review.WORKFLOW_STATUSES" :key="s" :class="['status-option', { active: review.statusFilter === s }]" type="button" @click="review.statusFilter = s">
-          {{ s }} <span>{{ review.statusCounts[s] }}</span>
-        </button>
-        <a v-if="!rental" class="status-export-btn" href="/api/export/interested" download title="Export interested properties to Excel">↓ Export</a>
-      </div>
+      <component :is="rental ? 'details' : 'div'" :class="{ 'rental-workflow-filters': rental }">
+        <summary v-if="rental">Status and triage filters</summary>
+        <div class="status-panel" role="group" aria-label="Status across all stored listings">
+          <span class="status-scope">All stored</span>
+          <button :class="['status-option', { active: review.statusFilter === 'pending' }]" type="button" @click="review.statusFilter = 'pending'">
+            Pending <span>{{ review.statusCounts.pending }}</span>
+          </button>
+          <button v-for="s in review.WORKFLOW_STATUSES" :key="s" :class="['status-option', { active: review.statusFilter === s }]" type="button" @click="review.statusFilter = s">
+            {{ s }} <span>{{ review.statusCounts[s] }}</span>
+          </button>
+          <a v-if="!rental" class="status-export-btn" href="/api/export/interested" download title="Export interested properties to Excel">↓ Export</a>
+        </div>
 
-      <div v-if="review.statusFilter === 'pending'" class="triage-panel">
-        <strong>Triage</strong>
-        <button v-for="option in [{ key: 'all', label: 'All' }, { key: 'new', label: 'New' }, { key: 'changed', label: 'Changed' }, { key: 'follow-up', label: 'Follow-ups' }]" :key="option.key" :class="['triage-option', { active: review.triageFilter === option.key }]" type="button" @click="review.triageFilter = option.key">
-          {{ option.label }} <span>{{ review.triageCounts[option.key] }}</span>
-        </button>
-      </div>
+        <div v-if="review.statusFilter === 'pending'" class="triage-panel">
+          <strong>Triage</strong>
+          <button v-for="option in [{ key: 'all', label: 'All' }, { key: 'new', label: 'New' }, { key: 'changed', label: 'Changed' }, { key: 'follow-up', label: 'Follow-ups' }]" :key="option.key" :class="['triage-option', { active: review.triageFilter === option.key }]" type="button" @click="review.triageFilter = option.key">
+            {{ option.label }} <span>{{ review.triageCounts[option.key] }}</span>
+          </button>
+        </div>
+      </component>
 
       <div v-if="review.followUps.length" class="follow-up-panel">
         <div class="follow-up-header"><strong>Follow-ups</strong><span>{{ review.followUps.length }} open</span></div>
@@ -498,7 +501,7 @@ function handleKeyboard(event) {
 
       <div class="toolbar">
         <span :class="['toolbar-count', { 'has-selection': review.nChecked > 0 }]">
-          {{ review.nChecked > 0 ? `${review.nChecked} selected` : `${review.displayList.length} properties` }}
+          {{ review.nChecked > 0 ? `${review.nChecked} selected` : `${review.displayList.length} ${rental ? (review.displayList.length === 1 ? 'rental' : 'rentals') : 'properties'}` }}
         </span>
         <button class="btn btn-secondary btn-sm" :disabled="!review.displayList.length" @click="review.nChecked > 0 ? review.deselectAll() : review.selectAll()">
           {{ review.nChecked > 0 ? 'Deselect all' : 'Select all' }}

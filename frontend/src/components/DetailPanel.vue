@@ -348,6 +348,11 @@ function interactionDate(value) {
         </div>
       </div>
 
+      <div v-if="listing.transaction_type === 'rent' && listing.price && listing.monthly_charges != null" class="rental-monthly-total">
+        <strong>{{ fmtPrice(Number(listing.price) + Number(listing.monthly_charges)) }} / month</strong>
+        <span>{{ fmtPrice(listing.price) }} rent + {{ fmtPrice(listing.monthly_charges) }} reported charges</span>
+      </div>
+
       <div v-if="factGroups.length" class="detail-facts">
         <section v-for="group in factGroups" :key="group.title" class="detail-fact-group">
           <h3>{{ group.title }}</h3>
