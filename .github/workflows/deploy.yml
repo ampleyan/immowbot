@@ -5,15 +5,14 @@ on:
     branches: [master]
   workflow_dispatch:
 
-concurrency:
-  group: immowbot-production
-  cancel-in-progress: false
-
 env:
   IMAGE: ghcr.io/ampleyan/immowbot
 
 jobs:
   build:
+    concurrency:
+      group: immowbot-build-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -46,6 +45,10 @@ jobs:
 
   deploy:
     needs: build
+    # Let an active rollout finish while newer images build in parallel.
+    concurrency:
+      group: immowbot-production
+      cancel-in-progress: false
     runs-on: self-hosted
     if: github.ref == 'refs/heads/master'
     timeout-minutes: 40
