@@ -1,11 +1,12 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api.js'
 import Listings from './Listings.vue'
 import Pipeline from './Pipeline.vue'
+import ScrapeProgress from '../components/ScrapeProgress.vue'
 
-const props = defineProps({ collectionState: { type: Object, required: true }, showPipeline: Boolean })
+const props = defineProps({ collectionState: { type: Object, required: true }, showPipeline: Boolean, username: { type: String, default: '' } })
 const route = useRoute()
 const router = useRouter()
 const settingsDialog = ref(null)
@@ -20,6 +21,33 @@ const postcodes = ref('')
 const error = ref('')
 const notice = ref('')
 const busy = ref(false)
+const awaitingProgress = ref(false)
+const acceptedRun = ref(null)
+const latestRun = ref(null)
+const rentProgress = computed(() => props.collectionState.transaction === 'rent' ? props.collectionState : null)
+
+async function loadLatestRun() {
+  try {
+    const runs = await api.getRuns(true)
+    latestRun.value = Array.isArray(runs) ? runs[0] ?? null : null
+  } catch {}
+}
+
+function sourceResultLabel(source) {
+  if (source.status === 'error') return 'Failed'
+  if (source.status === 'cancelled') return 'Stopped'
+  return `${source.count} saved`
+}
+
+watch([
+  () => rentProgress.value?.alive,
+  () => rentProgress.value?.status,
+  () => rentProgress.value?.started_at,
+], ([alive, status, startedAt]) => {
+  if (alive === undefined) return
+  if (acceptedRun.value == null || acceptedRun.value === startedAt) awaitingProgress.value = false
+  if (!alive && status && status !== 'queued') loadLatestRun()
+})
 
 async function load() {
   error.value = ''
@@ -48,8 +76,10 @@ async function save(run) {
     window.dispatchEvent(new Event('rent-search-config-updated'))
     notice.value = 'Rental filters saved.'
     if (run) {
-      await api.startRun(true)
-      notice.value = 'Rent search started.'
+      const response = await api.startRun(true)
+      acceptedRun.value = response.started_at ?? null
+      awaitingProgress.value = acceptedRun.value == null || rentProgress.value?.started_at !== acceptedRun.value
+      settingsDialog.value?.close()
     }
   } catch (cause) {
     const fallback = run ? 'Could not start the rent search. Try again.' : 'Could not save your rental filters. Try again.'
@@ -76,6 +106,7 @@ function openSettingsFromRoute() {
 
 onMounted(() => {
   load()
+  loadLatestRun()
   openSettingsFromRoute()
 })
 watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
@@ -84,6 +115,21 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
 <template>
   <section class="rent-workspace">
     <h1>Homes for rent</h1>
+    <p v-if="awaitingProgress" class="rent-run-summary" role="status">Rent search accepted. Waiting for the first progress update…</p>
+    <ScrapeProgress v-else-if="rentProgress" :state="rentProgress" @cancel="api.cancelRun" />
+    <p v-if="(collectionState.alive || collectionState.queued) && collectionState.transaction === 'sale'" class="rent-run-summary" role="status">
+      {{ collectionState.queued ? 'Your Buy search is queued.' : 'Your Buy search is running.' }}
+    </p>
+    <details v-if="latestRun && !rentProgress?.alive && !rentProgress?.queued && !awaitingProgress" class="rent-run-summary">
+      <summary>Latest rent search · {{ { ok: 'Completed', partial: 'Finished with source errors', error: 'Failed', cancelled: 'Stopped', running: 'Started' }[latestRun.status] || latestRun.status }} · {{ latestRun.sources?.reduce((total, source) => total + source.count, 0) ?? 0 }} saved</summary>
+      <p v-if="latestRun.started_at">Started {{ new Date(latestRun.started_at).toLocaleString() }}</p>
+      <ul v-if="latestRun.sources?.length">
+        <li v-for="source in latestRun.sources" :key="source.source">
+          {{ sources.find(([key]) => key === source.source)?.[1] ?? source.source }} · {{ sourceResultLabel(source) }}
+        </li>
+      </ul>
+      <p v-else>No source results recorded yet.</p>
+    </details>
 
     <Pipeline v-if="showPipeline" rental />
     <template v-else>
@@ -121,7 +167,7 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
           </div>
           <div class="rent-settings-actions">
             <button type="submit" class="btn btn-secondary" :disabled="busy || !config.portals.length">Save rent filters</button>
-            <button type="submit" class="btn btn-primary" :disabled="busy || props.collectionState.alive || !config.portals.length" value="run">Save and run Rent search</button>
+            <button type="submit" class="btn btn-primary" :disabled="busy || props.collectionState.alive || props.collectionState.queued || awaitingProgress || !config.portals.length" value="run">Save and run Rent search</button>
           </div>
           <p v-if="!config.portals.length" role="status">Select at least one source.</p>
           <p v-if="notice" role="status">{{ notice }}</p>
@@ -132,7 +178,7 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
         </div>
       </dialog>
 
-      <Listings rental initial-sort="score" :collection-state="collectionState" />
+      <Listings rental initial-sort="score" :username="username" :collection-state="collectionState" />
     </template>
   </section>
 </template>
@@ -141,6 +187,9 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
 .rent-workspace h1 { font-size: 1.4rem; margin-bottom: .65rem; }
 .rent-settings-actions, .rent-sources { display: flex; flex-wrap: wrap; gap: .5rem; }
 .rent-settings-actions :is(a, button) { min-height: 44px; }
+.rent-run-summary { margin-bottom:.75rem; padding:.7rem; border:1px solid #E5CFDA; border-radius:8px; }
+.rent-run-summary summary { cursor:pointer; font-weight:700; }
+.rent-run-summary ul { padding-inline-start:1.4rem; }
 .rent-budget-summary { margin-bottom:.75rem; }
 .rent-settings-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; padding:1rem; border-bottom:1px solid #E5CFDA; }
 .rent-settings-row p { color:#66535D; margin-top:.25rem; }

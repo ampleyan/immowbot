@@ -198,7 +198,7 @@ test('dark theme keeps property score and detail labels readable', async ({ page
   await testInfo.attach('iPhone property detail - Vlaams theme', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' })
 })
 
-test('phone search recovers from no matches and offers deletion only after selection', async ({ page }) => {
+test('phone search recovers from no matches and offers hiding only after selection', async ({ page }) => {
   await openApp(page, { width: 320, height: 740 })
   const search = page.getByRole('searchbox', { name: 'Search listings' })
   await search.fill('definitely no match')
@@ -208,7 +208,7 @@ test('phone search recovers from no matches and offers deletion only after selec
   await expect(page.getByText('Bulk actions')).toHaveCount(0)
   await page.getByRole('button', { name: 'Select all', exact: true }).click()
   await page.getByText('Bulk actions', { exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Delete selected' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hide selected' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 

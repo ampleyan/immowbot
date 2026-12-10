@@ -132,7 +132,7 @@ function searchError(error, fallback) {
 }
 
 async function startRun() {
-  if (starting.value || saving.value || collectionState.alive) return
+  if (starting.value || saving.value || collectionState.alive || collectionState.queued) return
   starting.value = true
   try {
     if (!await saveConfig()) return
@@ -322,7 +322,7 @@ function toggleTheme() {
     <div class="sidebar-section sidebar-action-row-section">
       <div class="sidebar-action-row">
         <button type="button" class="btn btn-secondary" :disabled="!config || saving || starting" @click="saveConfig">Save buy filters</button>
-        <button type="button" class="btn btn-primary" :disabled="!config || saving || starting || collectionState.alive" @click="startRun">{{ starting ? 'Starting…' : 'Save and run Buy search' }}</button>
+        <button type="button" class="btn btn-primary" :disabled="!config || saving || starting || collectionState.alive || collectionState.queued" @click="startRun">{{ starting ? 'Starting…' : 'Save and run Buy search' }}</button>
       </div>
       <p v-if="saveMsg" class="sidebar-save-msg" :role="saveMsg.startsWith('Error') ? 'alert' : 'status'">{{ saveMsg }}</p>
       <ScrapeProgress :state="collectionState" compact @cancel="cancelRun" />

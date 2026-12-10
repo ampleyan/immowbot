@@ -4,7 +4,6 @@ import hmac
 import io
 import json
 import os
-import queue
 import sys
 import threading
 import time
@@ -34,7 +33,7 @@ from src.buyer.search_config import (
 from src.buyer.smart_lists import BUILTIN_SMART_LISTS, explain_rule_match, matches_rule
 from src.buyer.change_tracking import diff_versions
 from src.buyer.duplicate_detection import duplicate_groups
-from src.buyer.collection_runner import start_collection_worker
+from src.buyer.collection_runner import CollectionQueue
 from src.buyer.listing_reader import read_listing_results
 
 SEARCH_NAME = "antwerp-home"
@@ -53,15 +52,8 @@ INVITE_TOKEN = os.getenv("IMMOWBOT_INVITE_TOKEN", "")
 TRUSTED_IPS = set(filter(None, os.getenv("TRUSTED_IPS", "127.0.0.1,::1").split(",")))
 
 
-def _get_client_ip(request):
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else None
-
-
 def _is_trusted(request):
-    return bool(TRUSTED_IPS) and _get_client_ip(request) in TRUSTED_IPS
+    return request.client is not None and request.client.host in TRUSTED_IPS
 
 
 def _session_token(username):
@@ -90,8 +82,7 @@ def get_store():
 
 
 def _runtime_jobs_active():
-    collection = _state.get("collection")
-    return bool(collection and collection["thread"].is_alive()) or bool(_state.get("translation"))
+    return _collections.busy() or bool(_state.get("translation"))
 
 
 def _ollama_configuration(body):
@@ -273,7 +264,10 @@ async def require_login(request: Request, call_next):
     if request.url.path.startswith("/api/") and request.url.path not in public and not request.url.path.startswith("/api/register/"):
         if not _session_username(request.cookies.get(AUTH_COOKIE)) and not _is_trusted(request):
             return JSONResponse({"detail": "Authentication required"}, status_code=401)
-    return await call_next(request)
+    response = await call_next(request)
+    if request.url.path.startswith("/api/") and request.url.path != "/api/health":
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 APP_VERSION = os.getenv("APP_VERSION", "")
@@ -373,10 +367,13 @@ async def register(token: str, body: dict):
     return response
 
 
-_state = {"search_ids": {}, "collection": None, "translation": None}
+_state = {"search_ids": {}, "translation": None}
+_collections = CollectionQueue()
 
-def _translation_state():
-    t = _state.get("translation")
+
+def _translation_state(user_id, collection=None):
+    standalone = _state.get("translation")
+    t = collection or (standalone if standalone and standalone["user_id"] == user_id else None)
     if not t:
         return {"translating": False}
     return {
@@ -385,29 +382,7 @@ def _translation_state():
         "translation_total": t["total"],
         "translation_current": t.get("current", ""),
         "translation_current_address": t.get("current_address", ""),
-        "translation_current_score": t.get("current_score", None),
-    }
-
-
-def _progress_snapshot(col, progress):
-    translation = _translation_state()
-    phase = "translation" if translation.get("translating") else progress.get("phase", "scraping")
-    if progress.get("status") == "error" or progress.get("error"):
-        phase = "error"
-    elif not col["thread"].is_alive() and progress.get("status") == "cancelled":
-        phase = "cancelled"
-    elif not col["thread"].is_alive() and progress.get("status") in {"ok", "partial"}:
-        phase = "completed"
-    started_at = col.get("started_at")
-    return {
-        "phase": phase,
-        "portal_index": progress.get("portal_index", 0),
-        "portal_total": progress.get("portal_total", 0),
-        "current_address": progress.get("current_address", ""),
-        "current_id": progress.get("current_id", ""),
-        "failed": progress.get("failed", 0),
-        "elapsed_seconds": max(0, round(time.time() - started_at)) if started_at else 0,
-        **translation,
+        "translation_current_score": t.get("current_score"),
     }
 
 
@@ -518,7 +493,7 @@ def get_listings(request: Request, transaction: Literal["sale", "rent"] = "sale"
 
 
 @app.post("/api/listings/batch")
-def get_listings_batch(request: Request, body: dict):
+def get_listings_batch(request: Request, body: dict, transaction: Literal["sale", "rent"] = "sale"):
     user = _require_current_user(request)
     user_id = user["id"]
     store = get_store()
@@ -529,8 +504,8 @@ def get_listings_batch(request: Request, body: dict):
                 ids.add((item["source"], str(item["source_listing_id"])))
         if not ids:
             return []
-        search_id = _get_or_init_search_id(store, user_id)
-        return read_listing_results(store, user_id, search_id, selected_keys=ids)
+        search_id = _search_id_for_transaction(store, user_id, transaction)
+        return read_listing_results(store, user_id, search_id, selected_keys=ids, transaction_type=transaction)
     finally:
         store.close()
 
@@ -569,11 +544,11 @@ def update_config(request: Request, body: dict, transaction: Literal["sale", "re
 
 
 @app.get("/api/runs")
-def get_runs(request: Request):
+def get_runs(request: Request, transaction: Literal["sale", "rent"] = "sale"):
     user = _require_current_user(request)
     store = get_store()
     try:
-        search_id = _get_or_init_search_id(store, user["id"])
+        search_id = _search_id_for_transaction(store, user["id"], transaction)
         return store.get_runs_with_sources(search_id, limit=20)
     finally:
         store.close()
@@ -581,47 +556,23 @@ def get_runs(request: Request):
 
 @app.get("/api/runs/stream")
 async def stream_progress(request: Request):
-    _require_current_user(request)
+    user_id = _require_current_user(request)["id"]
 
     async def generator():
         while True:
-            col = _state.get("collection")
-            if col and col["thread"].is_alive():
-                while True:
-                    try:
-                        col["progress"].update(col["progress_queue"].get_nowait())
-                    except queue.Empty:
-                        break
-                p = col["progress"]
-                yield {"data": json.dumps({
-                    "alive": True,
-                    "checked": p.get("checked", 0),
-                    "saved": p.get("saved", 0),
-                    "selected": col.get("selected", 0),
-                    "portal": p.get("portal", ""),
-                    "cancelling": col["cancel_event"].is_set(),
-                    **_progress_snapshot(col, p),
-                })}
-            else:
-                if col:
-                    while True:
-                        try:
-                            col["progress"].update(col["progress_queue"].get_nowait())
-                        except queue.Empty:
-                            break
-                    p = col["progress"]
-                    _state["collection"] = None
-                    yield {"data": json.dumps({
-                        "alive": False,
-                        "status": p.get("status", "ok"),
-                        "checked": p.get("checked", 0),
-                        "saved": p.get("saved", 0),
-                        "selected": col.get("selected", 0),
-                        "error": p.get("error"),
-                        **_progress_snapshot(col, p),
-                    })}
-                else:
-                    yield {"data": json.dumps({"alive": False, **_translation_state(), "phase": "idle"})}
+            snapshot = _collections.snapshot(user_id)
+            if snapshot is None:
+                snapshot = {"alive": False, "queued": False, "phase": "idle"}
+            translation = _translation_state(user_id, snapshot.pop("translation", None))
+            if translation["translating"] and snapshot["alive"]:
+                snapshot["phase"] = "translation"
+            elif not snapshot["alive"] and not snapshot["queued"] and snapshot.get("status"):
+                snapshot["phase"] = {"ok": "completed", "partial": "completed",
+                                     "cancelled": "cancelled"}.get(snapshot["status"], "error")
+            started_at = snapshot.get("started_at")
+            if started_at:
+                snapshot["elapsed_seconds"] = max(0, round((snapshot.pop("finished_at") or time.time()) - started_at))
+            yield {"data": json.dumps({**snapshot, **translation})}
             await asyncio.sleep(0.8)
 
     return EventSourceResponse(generator())
@@ -629,38 +580,34 @@ async def stream_progress(request: Request):
 
 @app.delete("/api/runs/active")
 def cancel_run(request: Request):
-    _require_current_user(request)
-    col = _state.get("collection")
-    if col and col["thread"].is_alive():
-        col["cancel_event"].set()
-        return {"ok": True}
-    return {"ok": False}
+    return {"ok": _collections.cancel(_require_current_user(request)["id"])}
+
+
+def _queue_search(user_id, search_id, transaction, selections=None):
+    try:
+        return _collections.submit(user_id, load_database_settings().dsn, search_id, transaction, selections)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @app.post("/api/runs")
 def start_run(request: Request, transaction: Literal["sale", "rent"] = "sale"):
     user = _require_current_user(request)
     user_id = user["id"]
-    if _state.get("collection") and _state["collection"]["thread"].is_alive():
-        raise HTTPException(409, "Collection already running")
     store = get_store()
     try:
         search_id = _search_id_for_transaction(store, user_id, transaction)
     finally:
         store.close()
 
-    dsn = load_database_settings().dsn
-
-    start_collection_worker(_state, dsn, search_id)
-    return {"ok": True}
+    started_at = _queue_search(user_id, search_id, transaction)
+    return {"ok": True, "started_at": started_at}
 
 
 @app.post("/api/runs/selected")
 def start_selected_run(request: Request, body: dict, transaction: Literal["sale", "rent"] = "sale"):
     user = _require_current_user(request)
     user_id = user["id"]
-    if _state.get("collection") and _state["collection"]["thread"].is_alive():
-        raise HTTPException(409, "Collection already running")
     requested = body.get("listings")
     if not isinstance(requested, list) or not requested or len(requested) > 100:
         raise HTTPException(400, "one to one hundred listings are required")
@@ -669,7 +616,7 @@ def start_selected_run(request: Request, body: dict, transaction: Literal["sale"
         search_id = _search_id_for_transaction(store, user_id, transaction)
         available = {
             (listing.get("source"), str(listing.get("source_listing_id"))): listing
-            for listing in store.latest_listings(transaction)
+            for listing in store.latest_listings(transaction, user_id)
         }
         selections = []
         seen = set()
@@ -686,18 +633,16 @@ def start_selected_run(request: Request, body: dict, transaction: Literal["sale"
     finally:
         store.close()
 
-    dsn = load_database_settings().dsn
-
-    start_collection_worker(_state, dsn, search_id, selected_listings=selections)
-    return {"ok": True, "selected": len(selections)}
+    started_at = _queue_search(user_id, search_id, transaction, selections)
+    return {"ok": True, "started_at": started_at, "selected": len(selections)}
 
 
 @app.get("/api/runs/{run_id}/listings")
 def get_run_listings(request: Request, run_id: int):
-    _require_current_user(request)
+    user = _require_current_user(request)
     store = get_store()
     try:
-        return store.listings_for_run(run_id)
+        return store.listings_for_run(run_id, user["id"])
     finally:
         store.close()
 
@@ -765,6 +710,7 @@ def add_to_list(request: Request, list_id: int, body: dict):
         raise HTTPException(400, "source and source_listing_id required")
     store = get_store()
     try:
+        _require_listing_result(store, user["id"], source, sid)
         try:
             store.add_to_list(user["id"], list_id, source, sid)
         except ValueError as exc:
@@ -788,11 +734,17 @@ def remove_from_list(request: Request, list_id: int, source: str, source_listing
         store.close()
 
 
+def _require_listing_result(store, user_id, source, source_listing_id):
+    if not store.has_listing_result(user_id, source, source_listing_id):
+        raise HTTPException(404, "Listing not found in your results")
+
+
 @app.get("/api/notes/{source}/{source_listing_id}")
 def get_note(request: Request, source: str, source_listing_id: str):
     user = _require_current_user(request)
     store = get_store()
     try:
+        _require_listing_result(store, user["id"], source, source_listing_id)
         return {"note": store.get_note(user["id"], source, source_listing_id)}
     finally:
         store.close()
@@ -804,6 +756,7 @@ def save_note(request: Request, source: str, source_listing_id: str, body: dict)
     note = body.get("note", "")
     store = get_store()
     try:
+        _require_listing_result(store, user["id"], source, source_listing_id)
         store.save_note(user["id"], source, source_listing_id, note)
         return {"ok": True}
     finally:
@@ -842,16 +795,23 @@ def _run_parallel_translations(items, get_item_meta, translate_one):
 
 @app.post("/api/translate/selected")
 def translate_selected(request: Request, body: dict):
-    _require_current_user(request)
+    user = _require_current_user(request)
     listings = body.get("listings") or []
     if not listings:
         raise HTTPException(400, "no listings provided")
     if _state.get("translation"):
         raise HTTPException(409, "translation already running")
 
+    store = get_store()
+    try:
+        for item in listings:
+            _require_listing_result(store, user["id"], item.get("source", ""), item.get("source_listing_id", ""))
+    finally:
+        store.close()
+
     def _worker():
         from src.buyer.collector import translate_listing
-        _state["translation"] = {"total": len(listings), "done": 0, "current": "", "current_address": "", "current_score": None}
+        _state["translation"] = {"user_id": user["id"], "total": len(listings), "done": 0, "current": "", "current_address": "", "current_score": None}
         try:
             def meta(item):
                 sid = str(item.get("source_listing_id", ""))
@@ -866,14 +826,14 @@ def translate_selected(request: Request, body: dict):
 
 @app.post("/api/translate/stale")
 def translate_stale(request: Request):
-    _require_current_user(request)
+    user = _require_current_user(request)
     from src.buyer.collector import translate_listing, _needs_translation
     if _state.get("translation"):
         raise HTTPException(409, "translation already running")
 
     store = get_store()
     try:
-        all_listings = store.latest_listings("sale") + store.latest_listings("rent")
+        all_listings = store.latest_listings("sale", user["id"]) + store.latest_listings("rent", user["id"])
         stale = [l for l in all_listings if _needs_translation(l)]
     finally:
         store.close()
@@ -882,7 +842,7 @@ def translate_stale(request: Request):
         return {"ok": True, "count": 0}
 
     def _worker():
-        _state["translation"] = {"total": len(stale), "done": 0, "current": "", "current_address": "", "current_score": None}
+        _state["translation"] = {"user_id": user["id"], "total": len(stale), "done": 0, "current": "", "current_address": "", "current_score": None}
         try:
             def meta(l):
                 sid = str(l.get("source_listing_id", ""))
@@ -898,11 +858,11 @@ def translate_stale(request: Request):
 
 @app.get("/api/translate/stale")
 def list_stale(request: Request):
-    _require_current_user(request)
+    user = _require_current_user(request)
     from src.buyer.collector import _needs_translation
     store = get_store()
     try:
-        all_listings = store.latest_listings("sale") + store.latest_listings("rent")
+        all_listings = store.latest_listings("sale", user["id"]) + store.latest_listings("rent", user["id"])
         stale = [
             {"source": l.get("source"), "source_listing_id": l.get("source_listing_id"), "url": l.get("url")}
             for l in all_listings if _needs_translation(l)
@@ -917,6 +877,7 @@ def get_workflow(request: Request, source: str, source_listing_id: str):
     user = _require_current_user(request)
     store = get_store()
     try:
+        _require_listing_result(store, user["id"], source, source_listing_id)
         return store.get_workflow(user["id"], source, source_listing_id)
     finally:
         store.close()
@@ -927,6 +888,7 @@ def save_workflow(request: Request, source: str, source_listing_id: str, body: d
     user = _require_current_user(request)
     store = get_store()
     try:
+        _require_listing_result(store, user["id"], source, source_listing_id)
         try:
             return store.save_workflow(user["id"], source, source_listing_id, body)
         except ValueError as exc:
@@ -940,6 +902,7 @@ def get_interactions(request: Request, source: str, source_listing_id: str):
     user = _require_current_user(request)
     store = get_store()
     try:
+        _require_listing_result(store, user["id"], source, source_listing_id)
         return store.get_interactions(user["id"], source, source_listing_id)
     finally:
         store.close()
@@ -950,6 +913,7 @@ def add_interaction(request: Request, source: str, source_listing_id: str, body:
     user = _require_current_user(request)
     store = get_store()
     try:
+        _require_listing_result(store, user["id"], source, source_listing_id)
         try:
             return store.add_interaction(user["id"], source, source_listing_id, body.get("kind", ""), body.get("note", ""), body.get("occurred_at"), body.get("next_follow_up_date"))
         except ValueError as exc:
@@ -960,10 +924,11 @@ def add_interaction(request: Request, source: str, source_listing_id: str, body:
 
 @app.delete("/api/listings/{source}/{source_listing_id}")
 def delete_listing(request: Request, source: str, source_listing_id: str):
-    _require_current_user(request)
+    user = _require_current_user(request)
     store = get_store()
     try:
-        store.delete_listing(source, source_listing_id)
+        _require_listing_result(store, user["id"], source, source_listing_id)
+        store.hide_listing_result(user["id"], source, source_listing_id)
         return {"ok": True}
     finally:
         store.close()
@@ -971,9 +936,10 @@ def delete_listing(request: Request, source: str, source_listing_id: str):
 
 @app.get("/api/changes/{source}/{source_listing_id}")
 def get_listing_changes(request: Request, source: str, source_listing_id: str):
-    _require_current_user(request)
+    user = _require_current_user(request)
     store = get_store()
     try:
+        _require_listing_result(store, user["id"], source, source_listing_id)
         history = store.listing_history(source, source_listing_id)
         changes = []
         for index in range(1, len(history)):
@@ -986,17 +952,17 @@ def get_listing_changes(request: Request, source: str, source_listing_id: str):
 
 @app.get("/api/duplicates")
 def get_duplicates(request: Request):
-    _require_current_user(request)
+    user = _require_current_user(request)
     store = get_store()
     try:
-        return duplicate_groups(store.latest_listings("sale"))
+        return duplicate_groups(store.latest_listings("sale", user["id"]))
     finally:
         store.close()
 
 
 @app.post("/api/duplicates/merge")
 def merge_duplicates(request: Request, body: dict):
-    _require_current_user(request)
+    user = _require_current_user(request)
     keep = body.get("keep") or {}
     remove = body.get("remove") or []
     if not keep.get("source") or not keep.get("source_listing_id") or not isinstance(remove, list):
@@ -1007,11 +973,11 @@ def merge_duplicates(request: Request, body: dict):
         raise HTTPException(400, "the kept listing cannot also be removed")
     store = get_store()
     try:
-        for source, source_listing_id in remove_keys:
-            store.delete_listing(source, source_listing_id)
+        for key in remove_keys | {keep_key}:
+            _require_listing_result(store, user["id"], *key)
+        for key in remove_keys:
+            store.hide_listing_result(user["id"], *key)
         return {"ok": True, "removed": len(remove_keys)}
-    except Exception as exc:
-        raise HTTPException(500, str(exc))
     finally:
         store.close()
 
@@ -1021,7 +987,7 @@ def _refresh_alerts(store, user_id):
     if not alerts_since:
         return
     pending_alerts = []
-    for change_row in store.sale_alert_changes_since(alerts_since):
+    for change_row in store.sale_alert_changes_since(alerts_since, user_id):
         source = change_row["source"]
         source_listing_id = str(change_row["source_listing_id"])
         first_seen_at = change_row["first_seen_at"]
@@ -1138,7 +1104,7 @@ def _smart_listing_results(store, user_id, rule):
     config = store.get_search(search_id)["config"]
     needs_rating = rule and rule.get("rating_min") is not None
     results = []
-    for listing in store.latest_listings("sale"):
+    for listing in store.latest_listings("sale", user_id):
         scored = calculate_home_score(listing, config)
         purchase = calculate_purchase_estimate(listing, config)
         workflow = store.get_workflow(user_id, listing.get("source", ""), listing.get("source_listing_id", "")) if needs_rating else None
@@ -1240,7 +1206,7 @@ def export_interested(request: Request):
     try:
         search_id = _get_or_init_search_id(store, user_id)
         config = store.get_search(search_id)["config"]
-        listings = store.latest_listings("sale")
+        listings = store.latest_listings("sale", user_id)
         all_notes = store.get_all_notes(user_id)
         rows = []
         for listing in listings:

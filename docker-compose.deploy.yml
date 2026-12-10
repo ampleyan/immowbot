@@ -1,3 +1,5 @@
 services:
   app:
     image: ${IMMOWBOT_IMAGE:?Set IMMOWBOT_IMAGE to the published image digest}
+    environment:
+      TRUSTED_IPS: ""

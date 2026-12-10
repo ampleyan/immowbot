@@ -81,6 +81,17 @@ docker compose -f docker-compose.yml -f docker-compose.deploy.yml up -d --no-bui
 The app-only deployment expects the existing production dependencies and database
 network to be running.
 
+### Search queue and user results
+
+The production web app uses one Uvicorn process. Keep a single app replica and
+leave the standalone scheduler off on this host so the web queue runs one search
+at a time. Pending searches live in the app process and will need to be submitted
+again after a restart. Finished search history is stored in PostgreSQL.
+
+The deploy preflight applies the result-ownership migration after verifying
+PostgreSQL. Existing listings are linked to the users who collected, saved,
+annotated, or tracked them. Production signs users in with their app accounts.
+
 ### Networking setup (already done, recorded here for rebuild)
 `docker-compose.yml` attaches the app to `postgres_default` (external network from `rpi-postgresql`).
 This allows the app container to reach postgres by its internal IP.

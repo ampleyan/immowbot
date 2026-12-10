@@ -30,8 +30,10 @@ function loadSavedFilters(key) {
   return { ...FILTER_DEFAULTS }
 }
 
-export function useListingReview({ listings, alerts, initialTriageFilter, initialSort = () => 'lastUpdated', rental = false }) {
-  const filterKey = rental ? 'rental-listing-filters' : 'listing-filters'
+export function useListingReview({ listings, alerts, initialTriageFilter, initialSort = () => 'lastUpdated', rental = false, username = '' }) {
+  const scope = username ? `${username}:` : ''
+  const filterKey = scope + (rental ? 'rental-listing-filters' : 'listing-filters')
+  const mapKey = scope + (rental ? 'rental-map-open' : 'map-open')
   const filters = ref(loadSavedFilters(filterKey))
   const selectedUrl = ref(null)
   const checked = ref(new Set())
@@ -41,7 +43,7 @@ export function useListingReview({ listings, alerts, initialTriageFilter, initia
   const sortBy = ref(initialSort())
   watch(initialSort, value => { sortBy.value = value })
   const comparisonOpen = ref(false)
-  const mapOpen = ref(localStorage.getItem('map-open') === 'true')
+  const mapOpen = ref(localStorage.getItem(mapKey) === 'true')
   const mapBoundsFilter = ref(false)
   const mapOnlyFocused = ref(false)
   const mapBounds = ref(null)
@@ -54,7 +56,7 @@ export function useListingReview({ listings, alerts, initialTriageFilter, initia
     triageFilter.value = VALID_TRIAGE_FILTERS.includes(value) ? value : 'all'
   })
   watch(filters, value => localStorage.setItem(filterKey, JSON.stringify(value)), { deep: true })
-  watch(mapOpen, value => localStorage.setItem('map-open', String(value)))
+  watch(mapOpen, value => localStorage.setItem(mapKey, String(value)))
 
   const selectedListing = computed(() => selectedUrl.value
     ? listings.value.find(listing => listing.url === selectedUrl.value) || null

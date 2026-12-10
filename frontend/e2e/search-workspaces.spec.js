@@ -41,6 +41,7 @@ test('Buy and Rent use separate settings and only run after save succeeds', asyn
   const rent = page.getByRole('dialog', { name: 'Rent search settings' })
   await rent.getByRole('spinbutton', { name: 'Max monthly rent (€)' }).fill('1300')
   await rent.getByRole('button', { name: 'Save and run Rent search' }).click()
-  await expect(rent.getByRole('status')).toContainText('Rent search started.')
+  await expect(rent).toBeHidden()
+  await expect(page.getByText('Rent search accepted. Waiting for the first progress update…')).toBeVisible()
   expect(calls).toEqual([['buy', 'save', 350000], ['buy', 'save', 350000], ['buy', 'run'], ['rent', 'save', 1300], ['rent', 'run']])
 })

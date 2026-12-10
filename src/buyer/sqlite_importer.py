@@ -326,6 +326,8 @@ def import_sqlite_to_postgres(sqlite_path, postgres_dsn, archive_dir):
             validate_counts(source, target)
             validate_foreign_keys(target)
             reset_identity_sequences(target)
+            if target.execute("SELECT to_regprocedure('backfill_listing_results()')").fetchone()[0]:
+                target.execute("SELECT backfill_listing_results()")
 
     source.conn.close()
 

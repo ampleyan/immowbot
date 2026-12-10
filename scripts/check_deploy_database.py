@@ -2,11 +2,13 @@
 
 import ipaddress
 import os
+import time
 
 import psycopg
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from src.buyer.database import DATABASE_NAME, DATABASE_USER, load_database_settings
+from src.buyer.postgres_migrations import apply_migrations
 from src.buyer.runtime_settings import read_runtime_settings, write_runtime_settings
 
 LEGACY_HOSTS = {"192.168.129.39", "172.20.0.2", "postgres-postgres-1"}
@@ -17,6 +19,23 @@ def check_connection(dsn):
     with psycopg.connect(dsn, connect_timeout=5) as connection:
         connection.execute("SELECT id FROM users LIMIT 1").fetchone()
         connection.execute("SELECT id FROM searches LIMIT 1").fetchone()
+
+
+def wait_for_active_search(dsn):
+    deadline = time.monotonic() + 1800
+    with psycopg.connect(dsn, connect_timeout=5, autocommit=True) as connection:
+        active_query = """
+            SELECT EXISTS (
+                SELECT 1 FROM runs
+                WHERE status = 'running' AND started_at > now() - interval '1 day'
+            )
+        """
+        while connection.execute(active_query).fetchone()[0]:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise SystemExit("Deployment deferred because a search is still running.")
+            print("Waiting for the active search before applying migrations.", flush=True)
+            time.sleep(min(30, remaining))
 
 
 def connection_error(error):
@@ -32,8 +51,9 @@ def connection_error(error):
 
 def main():
     settings = load_database_settings()
+    dsn = settings.dsn
     try:
-        check_connection(settings.dsn)
+        check_connection(dsn)
     except psycopg.OperationalError as original:
         fields = conninfo_to_dict(settings.dsn)
         print(f"Configured PostgreSQL endpoint: {connection_error(original)}.")
@@ -69,6 +89,10 @@ def main():
         else:
             raise original
 
+    wait_for_active_search(dsn)
+    applied = apply_migrations(dsn, owner_role=None)
+    if applied:
+        print("Applied migrations: " + ", ".join(applied))
     print("Production database connection and schema verified.")
 
 

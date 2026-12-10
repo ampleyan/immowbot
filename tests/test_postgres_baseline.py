@@ -30,7 +30,7 @@ class PostgresBaselineTest(unittest.TestCase):
             {
                 "alerts", "list_items", "listing_interactions", "listing_versions",
                 "listing_workflow", "listings", "property_lists", "property_notes",
-                "runs", "schema_migrations", "searches", "smart_lists", "source_runs", "users",
+                "run_listing_results", "runs", "schema_migrations", "searches", "smart_lists", "source_runs", "user_listing_results", "users",
             },
         )
 

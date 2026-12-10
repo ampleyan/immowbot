@@ -3,44 +3,45 @@ import os
 import queue
 import threading
 import time
+from collections import deque
 from datetime import datetime, timezone
 
 from src.buyer.property_store import PropertyStore
-from src.buyer.search_config import RENT_SEARCH_NAME
 from src.scraper_manager import ScraperManager
 
 
 BACKUP_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "backups"))
 
 
-def _save_listings_backup(store, run_id, transaction_type="sale"):
+def _save_listings_backup(store, run_id, transaction_type="sale", user_id=None):
     os.makedirs(BACKUP_DIR, exist_ok=True)
-    listings = store.latest_listings(transaction_type)
+    listings = store.latest_listings(transaction_type, user_id)
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H-%M-%S")
     path = os.path.join(BACKUP_DIR, f"{timestamp}_run-{run_id}.json")
     with open(path, "w", encoding="utf-8") as backup_file:
         json.dump(listings, backup_file, ensure_ascii=False, indent=2, default=str)
 
 
-def start_collection_worker(state, store_dsn, search_id, selected_listings=None):
+def start_collection_worker(job, store_dsn, search_id, selected_listings=None, transaction="sale"):
     """Start one full or selected collection with shared run lifecycle handling."""
-    cancel_event = threading.Event()
+    cancel_event = job["cancel_event"]
     progress_queue = queue.Queue()
     selected_count = len(selected_listings) if selected_listings is not None else 0
 
     def worker(store_dsn, search_id, selected, cancel, progress):
-        from src.buyer.collector import run_collection, run_selected_collection
-
-        store = PropertyStore(store_dsn)
-        manager = ScraperManager()
+        store = None
 
         def on_translate(done, total, current):
             if done >= total:
-                state["translation"] = None
+                job["translation"] = None
             else:
-                state["translation"] = {"total": total, "done": done, "current": current}
+                job["translation"] = {"total": total, "done": done, "current": current}
 
         try:
+            from src.buyer.collector import run_collection, run_selected_collection
+
+            store = PropertyStore(store_dsn)
+            manager = ScraperManager()
             if selected is None:
                 run_id = run_collection(
                     store,
@@ -61,26 +62,127 @@ def start_collection_worker(state, store_dsn, search_id, selected_listings=None)
                     on_translate_progress=on_translate,
                 )
             progress.put({"status": store.get_run(run_id)["status"]})
-            search = store.get_search(search_id)
-            transaction = "rent" if search["name"] == RENT_SEARCH_NAME else "sale"
-            _save_listings_backup(store, run_id, transaction)
+            _save_listings_backup(store, run_id, transaction, job.get("user_id"))
         except Exception as exc:
             progress.put({"status": "error", "error": str(exc)})
         finally:
-            state["translation"] = None
-            store.close()
+            job["translation"] = None
+            if store is not None:
+                store.close()
 
     thread = threading.Thread(
         target=worker,
         args=(store_dsn, search_id, selected_listings, cancel_event, progress_queue),
         daemon=True,
     )
-    state["collection"] = {
+    job.update({
         "thread": thread,
         "cancel_event": cancel_event,
         "progress_queue": progress_queue,
         "selected": selected_count,
-        "started_at": time.time(),
+        "transaction": transaction,
         "progress": {"checked": 0, "saved": 0, "failed": 0, "status": "running", "phase": "starting"},
-    }
+    })
     thread.start()
+    return thread
+
+
+class CollectionQueue:
+    """One FIFO collector in the production API process."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._pending = deque()
+        self._active = None
+        self._latest = {}
+        self._runner = None
+
+    def submit(self, user_id, dsn, search_id, transaction, selections=None):
+        with self._lock:
+            if (self._active and self._active["user_id"] == user_id) or any(
+                job["user_id"] == user_id for job in self._pending
+            ):
+                raise ValueError("You already have a search running or queued.")
+            job = {
+                "user_id": user_id, "transaction": transaction, "started_at": time.time(),
+                "cancel_event": threading.Event(), "progress": {"status": "queued"},
+                "selected": len(selections or []), "translation": None,
+                "dsn": dsn, "search_id": search_id, "selections": selections,
+            }
+            self._pending.append(job)
+            self._latest[user_id] = job
+            if self._runner is None:
+                self._runner = threading.Thread(target=self._run, daemon=True)
+                self._runner.start()
+            return job["started_at"]
+
+    def _run(self):
+        while True:
+            with self._lock:
+                if not self._pending:
+                    self._runner = None
+                    return
+                job = self._pending.popleft()
+                self._active = job
+                job["progress"] = {"status": "running", "phase": "starting"}
+            try:
+                thread = start_collection_worker(
+                    job, job["dsn"], job["search_id"], job["selections"], job["transaction"]
+                )
+                thread.join()
+            except Exception:
+                job["progress"] = {"status": "error", "phase": "error"}
+            finally:
+                with self._lock:
+                    self._consume_progress(job)
+                    job["finished_at"] = time.time()
+                    self._active = None
+
+    @staticmethod
+    def _consume_progress(job):
+        progress_queue = job.get("progress_queue")
+        if progress_queue:
+            while True:
+                try:
+                    job["progress"].update(progress_queue.get_nowait())
+                except queue.Empty:
+                    break
+
+    def snapshot(self, user_id):
+        with self._lock:
+            job = self._latest.get(user_id)
+            if job is None:
+                return None
+            self._consume_progress(job)
+            position = next((i for i, pending in enumerate(self._pending, 1) if pending is job), None)
+            return {
+                "alive": self._active is job,
+                "queued": position is not None,
+                "queue_position": position,
+                "transaction": job["transaction"],
+                "started_at": job["started_at"],
+                "finished_at": job.get("finished_at"),
+                "selected": job["selected"],
+                "cancelling": self._active is job and job["cancel_event"].is_set(),
+                "translation": dict(job["translation"]) if job["translation"] else None,
+                **job["progress"],
+            }
+
+    def cancel(self, user_id):
+        with self._lock:
+            job = self._latest.get(user_id)
+            if job is None:
+                return False
+            if self._active is job:
+                job["cancel_event"].set()
+                return True
+            if job in self._pending:
+                self._pending.remove(job)
+                job["progress"] = {"status": "cancelled", "phase": "cancelled"}
+                job["finished_at"] = time.time()
+                return True
+            return False
+
+    def busy(self):
+        with self._lock:
+            return self._active is not None or bool(self._pending)

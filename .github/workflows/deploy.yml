@@ -48,7 +48,7 @@ jobs:
     needs: build
     runs-on: self-hosted
     if: github.ref == 'refs/heads/master'
-    timeout-minutes: 15
+    timeout-minutes: 40
     permissions:
       contents: read
       packages: read
@@ -86,6 +86,7 @@ jobs:
           IMMOWBOT_INVITE_TOKEN: ${{ secrets.IMMOWBOT_INVITE_TOKEN }}
           IMMOWBOT_AUTH_SECRET: ${{ secrets.IMMOWBOT_AUTH_SECRET }}
         run: |
+          : "${IMMOWBOT_AUTH_SECRET:?Set IMMOWBOT_AUTH_SECRET in GitHub Actions secrets}"
           compose=(docker compose -f docker-compose.yml -f docker-compose.deploy.yml)
           "${compose[@]}" pull app
           db_address=$(docker network inspect postgres_default |

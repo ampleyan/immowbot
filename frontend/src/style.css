@@ -1951,3 +1951,6 @@ html.theme-vlaams .workspace-tabs .workspace-search-action { background:#f5c400;
 .rental-workflow-filters { margin-bottom:.5rem; }
 .rental-workflow-filters summary { cursor:pointer; padding:.45rem 0; }
 html.theme-vlaams .home-search-choices a { background:#231f15; border-color:#726016; color:#f4e3b1; }
+
+.workspace-run-status { padding:.35rem 1rem; border-top:1px solid #E5CFDA; }
+.workspace-run-status a { color:inherit; font-weight:700; text-underline-offset:.2em; }

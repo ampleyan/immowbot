@@ -7,18 +7,30 @@ const props = defineProps({
 })
 const emit = defineEmits(['cancel'])
 
-const phaseLabel = computed(() => ({
-  starting: 'Preparing collection',
-  scraping: 'Scraping listings',
+const phaseLabel = computed(() => {
+  const name = props.state.transaction === 'rent' ? 'Rent search' : 'Buy search'
+  if (props.state.queued) return `${name} queued`
+  if (!props.state.alive && props.state.status) {
+    return {
+      ok: `${name} complete`,
+      partial: `${name} finished with source errors`,
+      cancelled: `${name} stopped`,
+      error: `${name} failed`,
+    }[props.state.status] || `${name} ended`
+  }
+  return ({
+  starting: `Starting ${name.toLowerCase()}`,
+  scraping: `${name} running`,
   translation: 'Translating descriptions',
   completed: 'Collection complete',
   cancelled: 'Collection cancelled',
   error: 'Collection failed',
   idle: 'Ready',
-}[props.state.phase] || 'Collection in progress'))
+}[props.state.phase] || `${name} in progress`)
+})
 
 const phaseIcon = computed(() => ({ starting: '·', scraping: '↗', translation: 'T', completed: '✓', cancelled: '—', idle: '·' }[props.state.phase] || '↗'))
-const isTerminal = computed(() => ['completed', 'cancelled', 'error'].includes(props.state.phase) || (!props.state.alive && props.state.status))
+const isTerminal = computed(() => !props.state.queued && (['completed', 'cancelled', 'error'].includes(props.state.phase) || (!props.state.alive && props.state.status)))
 const progressWidth = computed(() => {
   if (props.state.phase === 'translation') {
     return props.state.translation_total ? Math.round((props.state.translation_done / props.state.translation_total) * 100) : 0
@@ -27,6 +39,7 @@ const progressWidth = computed(() => {
   return 0
 })
 const progressLabel = computed(() => {
+  if (props.state.queued) return `Position ${props.state.queue_position} in queue`
   if (props.state.phase === 'translation') return `${props.state.translation_done || 0} of ${props.state.translation_total || 0}`
   if (props.state.portal_total) return `Portal ${props.state.portal_index || 1} of ${props.state.portal_total}`
   return 'Starting'
@@ -44,7 +57,7 @@ function elapsedLabel(seconds) {
 </script>
 
 <template>
-  <section v-if="state.alive || isTerminal" :class="['scrape-progress', { compact, terminal: isTerminal, error: state.status === 'error' }]" role="status" aria-live="polite">
+  <section v-if="state.alive || state.queued || isTerminal" :class="['scrape-progress', { compact, terminal: isTerminal, error: ['error', 'partial'].includes(state.status) }]" role="status" aria-live="polite">
     <div class="scrape-progress-head">
       <span class="scrape-progress-icon" aria-hidden="true">{{ phaseIcon }}</span>
       <div class="scrape-progress-heading">
@@ -66,7 +79,7 @@ function elapsedLabel(seconds) {
       <span>Now</span> {{ currentLabel }}
     </div>
     <div v-if="state.error" class="scrape-progress-error">{{ state.error }}</div>
-    <button v-if="state.alive" class="scrape-progress-cancel" type="button" @click="emit('cancel')">Stop collection</button>
+    <button v-if="state.alive || state.queued" class="scrape-progress-cancel" type="button" @click="emit('cancel')">{{ state.queued ? 'Cancel queued search' : 'Stop collection' }}</button>
   </section>
 </template>
 

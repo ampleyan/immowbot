@@ -348,6 +348,20 @@ class PropertyStore:
                    ON CONFLICT (listing_id, content_hash) DO NOTHING""",
                 (listing_id, run_id, observed_at, content_hash, Jsonb(listing)),
             )
+            self.connection.execute(
+                """INSERT INTO run_listing_results (run_id, listing_id, version_id)
+                   SELECT %s, listing_id, id FROM listing_versions
+                   WHERE listing_id = %s AND content_hash = %s
+                   ON CONFLICT (run_id, listing_id) DO UPDATE SET version_id = EXCLUDED.version_id""",
+                (run_id, listing_id, content_hash),
+            )
+            self.connection.execute(
+                """INSERT INTO user_listing_results (user_id, listing_id, first_seen_at)
+                   SELECT u.id, %s, %s FROM runs r JOIN searches s ON s.id = r.search_id
+                   JOIN users u ON u.id = s.user_id WHERE r.id = %s
+                   ON CONFLICT DO NOTHING""",
+                (listing_id, observed_at, run_id),
+            )
         return listing_id
 
     def previous_run_listings(self, search_id, source):
@@ -363,10 +377,10 @@ class PropertyStore:
             return []
         rows = self.connection.execute(
             """SELECT DISTINCT l.source_listing_id, l.url
-               FROM listing_versions lv
+               FROM run_listing_results lv
                INNER JOIN listings l ON l.id = lv.listing_id
-               WHERE lv.run_id = %s""",
-            (row["id"],),
+               WHERE lv.run_id = %s AND l.source = %s""",
+            (row["id"], source),
         ).fetchall()
         return [to_dict(item) for item in rows]
 
@@ -397,9 +411,9 @@ class PropertyStore:
         ).fetchone()
         return row["payload_json"] if row else None
 
-    def latest_listings(self, transaction_type):
+    def latest_listings(self, transaction_type, user_id=None):
         rows = self.connection.execute(
-            """SELECT latest.payload_json, l.first_seen_at, l.last_seen_at, l.availability_status,
+            """SELECT latest.payload_json, COALESCE(result.first_seen_at, l.first_seen_at) AS first_seen_at, l.last_seen_at, l.availability_status,
                       latest.observed_at AS last_updated_at,
                       EXISTS(
                           SELECT 1 FROM listing_versions lv_old
@@ -408,6 +422,7 @@ class PropertyStore:
                               (latest.payload_json->>'price')::NUMERIC
                       ) AS price_reduced
                FROM listings l
+               LEFT JOIN user_listing_results result ON result.listing_id = l.id AND result.user_id = %s
                INNER JOIN LATERAL (
                    SELECT lv.id, lv.observed_at, lv.payload_json
                    FROM listing_versions lv
@@ -416,8 +431,9 @@ class PropertyStore:
                    LIMIT 1
                ) latest ON TRUE
                WHERE l.transaction_type = %s
+                 AND (%s::bigint IS NULL OR NOT result.hidden)
                """,
-            (transaction_type,),
+            (user_id, transaction_type, user_id),
         ).fetchall()
         result = []
         for row in rows:
@@ -432,7 +448,7 @@ class PropertyStore:
 
     def latest_listing_brief_rows(self, user_id, transaction_type):
         rows = self.connection.execute(
-            """SELECT l.source, l.source_listing_id, l.first_seen_at,
+            """SELECT l.source, l.source_listing_id, result.first_seen_at,
                       jsonb_build_object(
                           'postcode', latest.payload_json->'postcode',
                           'property_type', latest.payload_json->'property_type',
@@ -454,6 +470,7 @@ class PropertyStore:
                       workflow.next_follow_up_date,
                       note.note
                FROM listings l
+               JOIN user_listing_results result ON result.listing_id = l.id AND result.user_id = %s AND NOT result.hidden
                INNER JOIN LATERAL (
                    SELECT lv.payload_json
                    FROM listing_versions lv
@@ -470,18 +487,21 @@ class PropertyStore:
                 AND note.source = l.source
                 AND note.source_listing_id = l.source_listing_id
                WHERE l.transaction_type = %s""",
-            (user_id, user_id, transaction_type),
+            (user_id, user_id, user_id, transaction_type),
         ).fetchall()
         return [dict(row) for row in rows]
 
-    def listings_for_run(self, run_id):
+    def listings_for_run(self, run_id, user_id=None):
         rows = self.connection.execute(
             """SELECT lv.payload_json, l.first_seen_at
-               FROM listing_versions lv
+               FROM run_listing_results result
+               JOIN listing_versions lv ON lv.id = result.version_id
+               JOIN runs r ON r.id = result.run_id
+               JOIN searches s ON s.id = r.search_id
                INNER JOIN listings l ON l.id = lv.listing_id
-               WHERE lv.run_id = %s
+               WHERE result.run_id = %s AND (%s::bigint IS NULL OR s.user_id = %s)
                ORDER BY lv.id""",
-            (run_id,),
+            (run_id, user_id, user_id),
         ).fetchall()
         result = []
         for row in rows:
@@ -489,6 +509,22 @@ class PropertyStore:
             item["_first_seen_at"] = row["first_seen_at"].isoformat() if hasattr(row["first_seen_at"], "isoformat") else row["first_seen_at"]
             result.append(item)
         return result
+
+    def has_listing_result(self, user_id, source, source_listing_id):
+        return self.connection.execute(
+            """SELECT 1 FROM user_listing_results result
+               JOIN listings l ON l.id = result.listing_id
+               WHERE result.user_id = %s AND l.source = %s AND l.source_listing_id = %s""",
+            (user_id, source, str(source_listing_id)),
+        ).fetchone() is not None
+
+    def hide_listing_result(self, user_id, source, source_listing_id):
+        return bool(self.connection.execute(
+            """UPDATE user_listing_results result SET hidden = TRUE
+               FROM listings l WHERE l.id = result.listing_id AND result.user_id = %s
+                 AND l.source = %s AND l.source_listing_id = %s AND NOT result.hidden""",
+            (user_id, source, str(source_listing_id)),
+        ).rowcount)
 
     def listing_history(self, source, source_listing_id):
         rows = self.connection.execute(
@@ -809,12 +845,13 @@ class PropertyStore:
                 values,
             )
 
-    def sale_alert_changes_since(self, since):
+    def sale_alert_changes_since(self, since, user_id=None):
         rows = self.connection.execute(
-            """SELECT l.source, l.source_listing_id, l.url, l.first_seen_at,
+            """SELECT l.source, l.source_listing_id, l.url, COALESCE(result.first_seen_at, l.first_seen_at) AS first_seen_at,
                       recent.observed_at, recent.payload_json,
                       previous.payload_json AS previous_payload
                FROM listings l
+               LEFT JOIN user_listing_results result ON result.listing_id = l.id AND result.user_id = %s
                LEFT JOIN listing_versions recent
                  ON recent.listing_id = l.id AND recent.observed_at > %s
                LEFT JOIN LATERAL (
@@ -824,11 +861,11 @@ class PropertyStore:
                    ORDER BY prior.id DESC
                    LIMIT 1
                ) previous ON recent.id IS NOT NULL
-               WHERE l.transaction_type = 'sale'
+               WHERE l.transaction_type = 'sale' AND (%s::bigint IS NULL OR NOT result.hidden)
                  AND EXISTS (SELECT 1 FROM listing_versions any_version WHERE any_version.listing_id = l.id)
-                 AND (l.first_seen_at > %s OR recent.id IS NOT NULL)
+                 AND (COALESCE(result.first_seen_at, l.first_seen_at) > %s OR recent.id IS NOT NULL)
                ORDER BY l.id, recent.id""",
-            (since, since),
+            (user_id, since, user_id, since),
         ).fetchall()
         return [dict(row) for row in rows]
 
@@ -841,6 +878,8 @@ class PropertyStore:
                LEFT JOIN listing_versions lv ON lv.listing_id = l.id
                  AND lv.id = (SELECT MAX(id) FROM listing_versions WHERE listing_id = l.id)
                WHERE a.user_id = %s
+                 AND EXISTS (SELECT 1 FROM user_listing_results result
+                             WHERE result.user_id = a.user_id AND result.listing_id = l.id AND NOT result.hidden)
                ORDER BY a.id DESC LIMIT 100""",
             (user_id,),
         ).fetchall()
@@ -863,8 +902,14 @@ class PropertyStore:
             """SELECT source, source_listing_id, kind, read_at
                FROM (
                    SELECT source, source_listing_id, kind, read_at
-                   FROM alerts
-                   WHERE user_id = %s
+                   FROM alerts a
+                   WHERE a.user_id = %s
+                     AND EXISTS (
+                         SELECT 1 FROM user_listing_results result
+                         JOIN listings l ON l.id = result.listing_id
+                         WHERE result.user_id = a.user_id AND NOT result.hidden
+                           AND l.source = a.source AND l.source_listing_id = a.source_listing_id
+                     )
                    ORDER BY id DESC
                    LIMIT 100
                ) recent""",

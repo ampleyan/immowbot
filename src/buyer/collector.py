@@ -2,7 +2,6 @@ from src.buyer.property_store import PropertyStore
 from src.buyer.search_config import RENT_SEARCH_NAME
 from urllib.parse import parse_qs, urlsplit
 from src.translator import ASSISTANT_RESPONSE_PATTERNS, PropertyTranslator
-from src.buyer.duplicate_detection import duplicate_groups
 
 _translator = PropertyTranslator()
 
@@ -38,37 +37,6 @@ def _to_canonical(raw, source, transaction_type="sale"):
         "epc_score": raw.get("epc_score"),
         **extra,
     }
-
-
-def _merge_high_confidence_duplicates(store):
-    for group in duplicate_groups(store.latest_listings("sale")):
-        offers = group["offers"]
-        if group["confidence"] != "high" or len(offers) != 2 or len({offer.get("source") for offer in offers}) < 2:
-            continue
-        keep = max(offers, key=lambda offer: sum(value not in (None, "", [], {}) for value in offer.values()))
-        merged = dict(keep)
-        merged_images = []
-        for offer in offers:
-            for image in offer.get("images") or []:
-                if image and image not in merged_images:
-                    merged_images.append(image)
-            for key, value in offer.items():
-                if key not in merged or merged[key] in (None, "", [], {}):
-                    merged[key] = value
-        if merged_images:
-            merged["images"] = merged_images
-            merged["image_url_1"] = merged_images[0]
-            merged["image_url_2"] = merged_images[1] if len(merged_images) > 1 else None
-        alternate_sources = [
-            {"source": offer.get("source"), "source_listing_id": str(offer.get("source_listing_id")), "url": offer.get("url")}
-            for offer in offers if offer is not keep
-        ]
-        if alternate_sources:
-            merged["alternate_sources"] = alternate_sources
-        store.merge_listing_payload(keep["source"], keep["source_listing_id"], merged)
-        for offer in offers:
-            if offer is not keep:
-                store.delete_listing(offer.get("source"), offer.get("source_listing_id"))
 
 
 DUTCH_MARKERS = (
@@ -200,6 +168,13 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
             if checked % batch_size == 0:
                 flush()
 
+        if on_progress:
+            on_progress({
+                "phase": "scraping", "portal": portal, "portal_index": portal_index,
+                "portal_total": len(portals), "current_address": "", "current_id": "", "error": None,
+                "checked": checked, "saved": saved_total, "failed": failed_total,
+            })
+
         try:
             previous_listings = store.previous_run_listings(search_id, portal) if scrape_mode == "delta" else []
             try:
@@ -260,8 +235,6 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
     else:
         if config.get("translate_to_english", True):
             _translate_scraped(store, scraped_this_run, on_progress=on_translate_progress)
-        if transaction == "sale":
-            _merge_high_confidence_duplicates(store)
         store.finish_run(run_id, "ok" if overall_ok else "partial")
     return run_id
 
@@ -336,8 +309,6 @@ def run_selected_collection(store, search_id, scraper_manager, selections, on_pr
             if on_progress:
                 on_progress({"phase": "translation", "checked": checked, "saved": saved_total, "failed": failed_total})
             _translate_scraped(store, scraped_this_run, on_progress=on_translate_progress)
-        if transaction == "sale":
-            _merge_high_confidence_duplicates(store)
         store.finish_run(run_id, "ok" if overall_ok else "partial")
     if on_progress:
         on_progress({"phase": "completed" if not cancelled else "cancelled", "checked": checked, "saved": saved_total, "failed": failed_total})

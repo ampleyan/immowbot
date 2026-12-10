@@ -35,6 +35,7 @@ class CollectorTest(PostgresDatabaseTestCase):
     def setUp(self):
         super().setUp()
         self.store = PropertyStore(self.runtime_dsn)
+        self.user_id = self.store.create_user("collector-test", "example-password")
         self.search_id = self.store.save_search(
             self.user_id,
             "home",
@@ -176,8 +177,9 @@ class CollectorTest(PostgresDatabaseTestCase):
 
         run_collection(self.store, search_id, StreamingScraper(), on_progress=progress.append)
 
-        self.assertEqual([item["checked"] for item in progress], [5, 7])
-        self.assertEqual([item["saved"] for item in progress], [5, 7])
+        self.assertEqual([item["checked"] for item in progress], [0, 5, 7])
+        self.assertEqual(progress[0]["portal"], "immoweb")
+        self.assertEqual([item["saved"] for item in progress], [0, 5, 7])
         self.assertEqual(len(self.store.latest_listings("sale")), 7)
 
     def test_collection_cancellation_keeps_the_completed_batch(self):

@@ -29,6 +29,7 @@ const isNew = computed(() => tab.value === 'listings' && route.query.triage === 
 const showHelp = ref(false)
 const authenticated = ref(false)
 const isAdmin = ref(false)
+const username = ref('')
 const checkingAuth = ref(true)
 const newPropertyCount = ref(0)
 const appVersion = ref('')
@@ -56,17 +57,19 @@ function connectProgressStream() {
   }
 }
 
-async function markAuthenticated() {
-  try {
-    const user = await api.me()
-    isAdmin.value = Boolean(user.is_admin)
-  } catch {
-    isAdmin.value = false
-  }
-  authenticated.value = true
-}
-
 let alertInterval = null
+
+async function markAuthenticated() {
+  const user = await api.me()
+  username.value = user.username || ''
+  isAdmin.value = Boolean(user.is_admin)
+  authenticated.value = true
+  connectProgressStream()
+  loadNewPropertyCount()
+  if (alertInterval) clearInterval(alertInterval)
+  alertInterval = setInterval(loadNewPropertyCount, 60000)
+  api.health().then(h => { appVersion.value = h.version || '' }).catch(() => {})
+}
 
 watch(collectionState, (state, prev) => {
   if (prev.alive && !state.alive) loadNewPropertyCount()
@@ -78,15 +81,12 @@ watch([() => route.path, isAdmin, authenticated], ([path, admin, loggedIn]) => {
 
 onMounted(async () => {
   try {
-    const user = await api.me()
-    authenticated.value = true
-    isAdmin.value = Boolean(user.is_admin)
-    connectProgressStream()
-    loadNewPropertyCount()
-    alertInterval = setInterval(loadNewPropertyCount, 60000)
-    api.health().then(h => { appVersion.value = h.version || '' }).catch(() => {})
-  } catch {}
-  checkingAuth.value = false
+    await markAuthenticated()
+  } catch {
+    authenticated.value = false
+  } finally {
+    checkingAuth.value = false
+  }
 })
 
 onUnmounted(() => {
@@ -128,12 +128,18 @@ onUnmounted(() => {
           <RouterLink to="/pipeline" :aria-current="tab === 'pipeline' ? 'page' : undefined">Buy pipeline</RouterLink>
           <button type="button" class="workspace-search-action" aria-haspopup="dialog" @click="searchTools.showModal()">Buy search settings</button>
         </nav>
+        <div v-if="collectionState.alive || collectionState.queued" class="workspace-run-status" role="status">
+          <RouterLink :to="collectionState.transaction === 'rent' ? '/rent' : '/active'">
+            {{ collectionState.transaction === 'rent' ? 'Rent search' : 'Buy search' }}
+            {{ collectionState.queued ? `queued · position ${collectionState.queue_position}` : 'running' }}
+          </RouterLink>
+        </div>
       </header>
       <HelpModal v-if="showHelp" :version="appVersion" @close="showHelp = false" />
       <main id="main-content" class="tab-content" tabindex="-1">
         <HomeView v-if="tab === 'home'" :collection-state="collectionState" />
-        <Listings v-else-if="tab === 'listings'" :collection-state="collectionState" :initial-sort="route.query.sort === 'score' ? 'score' : 'lastUpdated'" :triage-filter="typeof route.query.triage === 'string' ? route.query.triage : 'all'" />
-        <RentSearch v-else-if="tab === 'rent' || tab === 'rent-pipeline'" :collection-state="collectionState" :show-pipeline="tab === 'rent-pipeline'" />
+        <Listings v-else-if="tab === 'listings'" :username="username" :collection-state="collectionState" :initial-sort="route.query.sort === 'score' ? 'score' : 'lastUpdated'" :triage-filter="typeof route.query.triage === 'string' ? route.query.triage : 'all'" />
+        <RentSearch v-else-if="tab === 'rent' || tab === 'rent-pipeline'" :username="username" :collection-state="collectionState" :show-pipeline="tab === 'rent-pipeline'" />
         <Alerts v-else-if="tab === 'alerts'" />
         <Lists v-else-if="tab === 'lists'" />
         <Pipeline v-else-if="tab === 'pipeline'" />

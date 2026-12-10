@@ -506,7 +506,7 @@ def _card_image_html(listing):
 def _render_listings(config):
     store = get_store()
     try:
-        listings = store.latest_listings("sale")
+        listings = store.latest_listings("sale", USER_ID)
         scored = _score_and_filter(listings, config)
 
         passing = [l for l in scored if l["_score"] is not None]
@@ -586,7 +586,7 @@ def _render_listings(config):
                         lst = url_map.get(u)
                         if lst:
                             try:
-                                store.delete_listing(lst["source"], str(lst["source_listing_id"]))
+                                store.hide_listing_result(USER_ID, lst["source"], str(lst["source_listing_id"]))
                             except Exception:
                                 pass
                         st.session_state.pop(f"delete_check_{u}", None)
@@ -595,7 +595,7 @@ def _render_listings(config):
                 if st.button("Delete all", type="secondary"):
                     for lst in display_list:
                         try:
-                            store.delete_listing(lst["source"], str(lst["source_listing_id"]))
+                            store.hide_listing_result(USER_ID, lst["source"], str(lst["source_listing_id"]))
                         except Exception:
                             pass
                     st.rerun(scope="fragment")
@@ -924,7 +924,7 @@ def _render_history(search_id):
                         f'<span style="font-size:0.8rem;color:#374151;font-family:inherit"><b>{src}</b> — {count} saved</span>'
                     )
 
-                listings = store.listings_for_run(run["id"])
+                listings = store.listings_for_run(run["id"], USER_ID)
                 if not listings:
                     st.caption("Nothing saved in this run.")
                     continue

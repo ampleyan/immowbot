@@ -43,7 +43,7 @@ def _postcode_average_price_per_sqm(listings):
 def read_listing_results(store, user_id, search_id, selected_keys=None, transaction_type="sale"):
     """Load and enrich full or selected Listing results while preserving each payload."""
     config = store.get_search(search_id)['config']
-    all_listings = store.latest_listings(transaction_type)
+    all_listings = store.latest_listings(transaction_type, user_id)
     postcode_averages = _postcode_average_price_per_sqm(all_listings)
     for listing in all_listings:
         listing['_postcode_avg_price_per_sqm'] = postcode_averages.get(listing.get('postcode'))

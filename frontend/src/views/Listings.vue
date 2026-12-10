@@ -19,6 +19,7 @@ import { useListingReview } from './useListingReview.js'
 const props = defineProps({
   collectionState: { type: Object, required: true },
   rental: Boolean,
+  username: { type: String, default: '' },
   initialSort: { type: String, default: 'lastUpdated' },
   triageFilter: { type: String, default: 'all' },
 })
@@ -27,7 +28,7 @@ const { collectionState } = props
 const listings = ref([])
 const lists = ref([])
 const alerts = ref([])
-const review = reactive(useListingReview({ listings, alerts, initialTriageFilter: () => props.triageFilter, initialSort: () => props.initialSort, rental: props.rental }))
+const review = reactive(useListingReview({ listings, alerts, initialTriageFilter: () => props.triageFilter, initialSort: () => props.initialSort, rental: props.rental, username: props.username }))
 const isMobile = ref(false)
 const drawerElement = ref(null)
 const mobileDetailOpen = computed(() => isMobile.value && Boolean(review.selectedListing))
@@ -189,19 +190,19 @@ watch(() => review.displayList, () => {
 
 async function deleteChecked() {
   const toDelete = review.displayList.filter(l => review.checked.has(l.url))
-  if (!toDelete.length || !window.confirm(`Delete ${toDelete.length} selected ${toDelete.length === 1 ? 'property' : 'properties'} from Immowbot? This permanently removes their saved listing data and cannot be undone.`)) return
+  if (!toDelete.length || !window.confirm(`Hide ${toDelete.length} selected ${toDelete.length === 1 ? 'property' : 'properties'} from your results? Your saved lists and notes will stay available.`)) return
   const failed = []
   for (const l of toDelete) {
     try { await api.deleteListing(l.source, String(l.source_listing_id)) } catch { failed.push(l) }
   }
   review.deselectAll()
   await loadListings()
-  if (failed.length) listingsError.value = `${toDelete.length - failed.length} deleted; ${failed.length} could not be deleted. Refresh and try again.`
+  if (failed.length) listingsError.value = `${toDelete.length - failed.length} hidden; ${failed.length} could not be hidden. Refresh and try again.`
 }
 
 async function rescrapeChecked() {
   const selected = review.displayList.filter(listing => review.checked.has(listing.url) && !listing._is_duplicate)
-  if (!selected.length || collectionState.alive) return
+  if (!selected.length || collectionState.alive || collectionState.queued) return
   try {
     await api.startSelectedRun(selected.map(listing => ({
       source: listing.source,
@@ -332,7 +333,7 @@ function handleKeyboard(event) {
 
 <template>
   <div>
-    <ScrapeProgress :state="collectionState" @cancel="api.cancelRun" />
+    <ScrapeProgress v-if="!rental && collectionState.transaction !== 'rent'" :state="collectionState" @cancel="api.cancelRun" />
     <div v-if="listingsError" class="data-error" role="alert"><span>{{ listingsError }}</span><button class="btn btn-secondary btn-sm" type="button" @click="loadListings">Retry</button></div>
     <div v-else-if="lastLoadedAt" class="last-updated">Last updated {{ lastLoadedAt.toLocaleTimeString() }}</div>
     <div v-if="!rental" class="metrics">
@@ -509,9 +510,9 @@ function handleKeyboard(event) {
         <details v-if="review.nChecked > 0" class="bulk-actions">
           <summary class="btn btn-secondary btn-sm">Bulk actions</summary>
           <div class="bulk-action-buttons">
-            <button type="button" class="btn btn-secondary btn-sm" :disabled="collectionState.alive" @click="rescrapeChecked">Rescrape selected</button>
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="collectionState.alive || collectionState.queued" @click="rescrapeChecked">Rescrape selected</button>
             <button type="button" class="btn btn-secondary btn-sm" :disabled="translating" @click="translateChecked">{{ translating ? 'Translating…' : 'Translate selected' }}</button>
-            <button type="button" class="btn btn-danger btn-sm" @click="deleteChecked">Delete selected</button>
+            <button type="button" class="btn btn-danger btn-sm" @click="deleteChecked">Hide selected</button>
           </div>
         </details>
         <label class="sort-control" for="sort-listings">
