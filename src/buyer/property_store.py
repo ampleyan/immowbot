@@ -945,5 +945,67 @@ class PropertyStore:
                 "UPDATE users SET alerts_since = %s WHERE id = %s", (now, user_id)
             )
 
+    def get_automation(self, user_id, transaction):
+        row = self.connection.execute(
+            """SELECT enabled, interval_days, run_at, last_run_at FROM search_automation
+               WHERE user_id = %s AND transaction_type = %s""",
+            (user_id, transaction),
+        ).fetchone()
+        if row is None:
+            return {"enabled": False, "interval_days": 1, "run_at": "08:00", "last_run_at": None}
+        return dict(row)
+
+    def save_automation(self, user_id, transaction, enabled, interval_days, run_at):
+        with self.connection.transaction():
+            self.connection.execute(
+                """INSERT INTO search_automation (user_id, transaction_type, enabled, interval_days, run_at)
+                   VALUES (%s, %s, %s, %s, %s)
+                   ON CONFLICT (user_id, transaction_type) DO UPDATE SET
+                       enabled = excluded.enabled, interval_days = excluded.interval_days, run_at = excluded.run_at""",
+                (user_id, transaction, bool(enabled), interval_days, run_at),
+            )
+
+    def enabled_automations(self):
+        rows = self.connection.execute(
+            """SELECT user_id, transaction_type, interval_days, run_at, last_run_at
+               FROM search_automation WHERE enabled"""
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def mark_automation_run(self, user_id, transaction, when):
+        with self.connection.transaction():
+            self.connection.execute(
+                "UPDATE search_automation SET last_run_at = %s WHERE user_id = %s AND transaction_type = %s",
+                (when, user_id, transaction),
+            )
+
+    def get_telegram_chat_id(self, user_id):
+        row = self.connection.execute(
+            "SELECT telegram_chat_id FROM user_notifications WHERE user_id = %s", (user_id,)
+        ).fetchone()
+        return row["telegram_chat_id"] if row else None
+
+    def set_telegram_chat_id(self, user_id, chat_id):
+        with self.connection.transaction():
+            self.connection.execute(
+                """INSERT INTO user_notifications (user_id, telegram_chat_id) VALUES (%s, %s)
+                   ON CONFLICT (user_id) DO UPDATE SET telegram_chat_id = excluded.telegram_chat_id""",
+                (user_id, chat_id or None),
+            )
+
+    def new_listings_for_run(self, user_id, run_id):
+        """Listings this user saw for the first time during the given run."""
+        rows = self.connection.execute(
+            """SELECT lv.payload_json
+               FROM run_listing_results rr
+               JOIN runs r ON r.id = rr.run_id
+               JOIN listing_versions lv ON lv.id = rr.version_id
+               JOIN user_listing_results result ON result.listing_id = rr.listing_id AND result.user_id = %s
+               WHERE rr.run_id = %s AND NOT result.hidden AND result.first_seen_at >= r.started_at
+               ORDER BY lv.id""",
+            (user_id, run_id),
+        ).fetchall()
+        return [dict(row["payload_json"]) for row in rows]
+
     def close(self):
         self.connection.close()

@@ -5,6 +5,7 @@ import { api } from '../api.js'
 import Listings from './Listings.vue'
 import Pipeline from './Pipeline.vue'
 import ScrapeProgress from '../components/ScrapeProgress.vue'
+import AutomationSettings from '../components/AutomationSettings.vue'
 
 const props = defineProps({ collectionState: { type: Object, required: true }, showPipeline: Boolean, username: { type: String, default: '' } })
 const emit = defineEmits(['progress'])
@@ -227,6 +228,7 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
             </div>
           </fieldset>
           </div>
+          <AutomationSettings rental />
           <div class="rent-settings-actions">
             <button type="submit" class="btn btn-secondary" :disabled="busy || !config.portals.length || !config.property_types.length">Save rent filters</button>
             <button type="submit" class="btn btn-primary" :disabled="searchBusy || !config.portals.length || !config.property_types.length" value="run">Save and run Rent search</button>

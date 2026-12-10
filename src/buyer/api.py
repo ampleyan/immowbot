@@ -4,6 +4,7 @@ import hmac
 import io
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -35,6 +36,7 @@ from src.buyer.change_tracking import diff_versions
 from src.buyer.duplicate_detection import duplicate_groups
 from src.buyer.collection_runner import CollectionQueue
 from src.buyer.listing_reader import read_listing_results
+from src.buyer import automation
 
 SEARCH_NAME = "antwerp-home"
 
@@ -417,6 +419,8 @@ def startup():
             _get_or_init_search_id(store, user["id"])
     finally:
         store.close()
+    if os.getenv("IMMOWBOT_DISABLE_AUTOMATION") != "1":
+        automation.AutomationScheduler(get_store, _queue_automatic_search).start()
 
 
 @app.get("/api/users")
@@ -596,11 +600,105 @@ def cancel_run(request: Request, transaction: Literal["sale", "rent"] = "sale"):
     return {"ok": _collections.cancel(_require_current_user(request)["id"], transaction)}
 
 
-def _queue_search(user_id, search_id, transaction, selections=None):
+def _queue_search(user_id, search_id, transaction, selections=None, notify=False):
     try:
-        return _collections.submit(user_id, load_database_settings().dsn, search_id, transaction, selections)
+        return _collections.submit(
+            user_id, load_database_settings().dsn, search_id, transaction, selections,
+            on_complete=_notify_when_complete if notify else None,
+        )
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+
+
+def _notify_when_complete(job):
+    store = get_store()
+    try:
+        automation.notify_run_completed(store, job["user_id"], job["transaction"], job["run_id"])
+    finally:
+        store.close()
+
+
+def _queue_automatic_search(user_id, transaction):
+    store = get_store()
+    try:
+        search_id = _search_id_for_transaction(store, user_id, transaction)
+    finally:
+        store.close()
+    try:
+        _queue_search(user_id, search_id, transaction, notify=True)
+    except HTTPException as exc:  # already queued or running; the scheduler retries
+        raise ValueError(exc.detail) from exc
+
+
+@app.get("/api/automation")
+def get_automation(request: Request, transaction: Literal["sale", "rent"] = "sale"):
+    user = _require_current_user(request)
+    store = get_store()
+    try:
+        item = store.get_automation(user["id"], transaction)
+        last = item.pop("last_run_at")
+        return {**item, "last_run_at": last.isoformat() if last else None}
+    finally:
+        store.close()
+
+
+@app.put("/api/automation")
+def update_automation(request: Request, body: dict, transaction: Literal["sale", "rent"] = "sale"):
+    user = _require_current_user(request)
+    try:
+        enabled, interval_days, run_at = automation.validate_automation(body)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    store = get_store()
+    try:
+        store.save_automation(user["id"], transaction, enabled, interval_days, run_at)
+        return {"enabled": enabled, "interval_days": interval_days, "run_at": run_at}
+    finally:
+        store.close()
+
+
+@app.get("/api/notifications")
+def get_notifications(request: Request):
+    user = _require_current_user(request)
+    store = get_store()
+    try:
+        return {
+            "telegram_available": automation.telegram_configured(),
+            "telegram_chat_id": store.get_telegram_chat_id(user["id"]) or "",
+        }
+    finally:
+        store.close()
+
+
+@app.put("/api/notifications")
+def update_notifications(request: Request, body: dict):
+    user = _require_current_user(request)
+    chat_id = str(body.get("telegram_chat_id") or "").strip()
+    if chat_id and not re.fullmatch(r"-?[0-9]{5,20}", chat_id):
+        raise HTTPException(400, "Telegram chat ID is a number such as 123456789")
+    store = get_store()
+    try:
+        store.set_telegram_chat_id(user["id"], chat_id)
+        return {"telegram_chat_id": chat_id}
+    finally:
+        store.close()
+
+
+@app.post("/api/notifications/test")
+def test_notifications(request: Request):
+    user = _require_current_user(request)
+    if not automation.telegram_configured():
+        raise HTTPException(400, "Telegram is not configured on this server")
+    store = get_store()
+    try:
+        chat_id = store.get_telegram_chat_id(user["id"])
+    finally:
+        store.close()
+    if not chat_id:
+        raise HTTPException(400, "Save your Telegram chat ID first")
+    if not automation.send_telegram(chat_id, "Immowbot test: you will get new-match alerts here."):
+        raise HTTPException(502, "Telegram rejected the message. Check the chat ID and that you started the bot.")
+    return {"ok": True}
 
 
 @app.post("/api/runs")

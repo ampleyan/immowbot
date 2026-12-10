@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import queue
 import threading
@@ -61,6 +62,7 @@ def start_collection_worker(job, store_dsn, search_id, selected_listings=None, t
                     should_cancel=cancel.is_set,
                     on_translate_progress=on_translate,
                 )
+            job["run_id"] = run_id
             progress.put({"status": store.get_run(run_id)["status"]})
             _save_listings_backup(store, run_id, transaction, job.get("user_id"))
         except Exception as exc:
@@ -97,7 +99,7 @@ class CollectionQueue:
         self._latest = {}
         self._runner = None
 
-    def submit(self, user_id, dsn, search_id, transaction, selections=None):
+    def submit(self, user_id, dsn, search_id, transaction, selections=None, on_complete=None):
         with self._lock:
             key = (user_id, transaction)
             previous = self._latest.get(key)
@@ -108,6 +110,7 @@ class CollectionQueue:
                 "cancel_event": threading.Event(), "progress": {"status": "queued"},
                 "selected": len(selections or []), "translation": None,
                 "dsn": dsn, "search_id": search_id, "selections": selections,
+                "on_complete": on_complete,
             }
             self._pending.append(job)
             self._latest[key] = job
@@ -137,6 +140,11 @@ class CollectionQueue:
                     self._consume_progress(job)
                     job["finished_at"] = time.time()
                     self._active = None
+            if job.get("on_complete") and job.get("run_id"):
+                try:
+                    job["on_complete"](job)
+                except Exception:
+                    logging.getLogger("immowbot.automation").exception("Run completion hook failed")
 
     @staticmethod
     def _consume_progress(job):

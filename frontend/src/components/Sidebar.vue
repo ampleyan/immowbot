@@ -2,6 +2,7 @@
 import { ref, onMounted, watch } from 'vue'
 import { api } from '../api.js'
 import ScrapeProgress from './ScrapeProgress.vue'
+import AutomationSettings from './AutomationSettings.vue'
 
 const { collectionState, appVersion } = defineProps({
   collectionState: { type: Object, required: true },
@@ -311,6 +312,10 @@ function toggleTheme() {
       </div>
 
     </div>
+    </div>
+
+    <div class="sidebar-section">
+      <AutomationSettings />
     </div>
 
     <div class="sidebar-section sidebar-action-row-section">
