@@ -116,10 +116,7 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
   <section class="rent-workspace">
     <h1>Homes for rent</h1>
     <p v-if="awaitingProgress" class="rent-run-summary" role="status">Rent search accepted. Waiting for the first progress update…</p>
-    <ScrapeProgress v-else-if="rentProgress" :state="rentProgress" @cancel="api.cancelRun" />
-    <p v-if="(collectionState.alive || collectionState.queued) && collectionState.transaction === 'sale'" class="rent-run-summary" role="status">
-      {{ collectionState.queued ? 'Your Buy search is queued.' : 'Your Buy search is running.' }}
-    </p>
+    <ScrapeProgress v-else-if="rentProgress" :state="rentProgress" @cancel="api.cancelRun(true)" />
     <details v-if="latestRun && !rentProgress?.alive && !rentProgress?.queued && !awaitingProgress" class="rent-run-summary">
       <summary>Latest rent search · {{ { ok: 'Completed', partial: 'Finished with source errors', error: 'Failed', cancelled: 'Stopped', running: 'Started' }[latestRun.status] || latestRun.status }} · {{ latestRun.sources?.reduce((total, source) => total + source.count, 0) ?? 0 }} saved</summary>
       <p v-if="latestRun.started_at">Started {{ new Date(latestRun.started_at).toLocaleString() }}</p>

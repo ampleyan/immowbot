@@ -23,7 +23,6 @@ const props = defineProps({
   initialSort: { type: String, default: 'lastUpdated' },
   triageFilter: { type: String, default: 'all' },
 })
-const { collectionState } = props
 
 const listings = ref([])
 const lists = ref([])
@@ -89,8 +88,8 @@ async function loadAlerts() {
   try { alerts.value = await api.getAlerts() } catch {}
 }
 
-let scrapeWasActive = collectionState.alive
-watch(() => collectionState.alive, async (alive) => {
+let scrapeWasActive = props.collectionState.alive
+watch(() => props.collectionState.alive, async (alive) => {
   if (alive) {
     scrapeWasActive = true
   } else if (scrapeWasActive) {
@@ -202,7 +201,7 @@ async function deleteChecked() {
 
 async function rescrapeChecked() {
   const selected = review.displayList.filter(listing => review.checked.has(listing.url) && !listing._is_duplicate)
-  if (!selected.length || collectionState.alive || collectionState.queued) return
+  if (!selected.length || props.collectionState.alive || props.collectionState.queued) return
   try {
     await api.startSelectedRun(selected.map(listing => ({
       source: listing.source,

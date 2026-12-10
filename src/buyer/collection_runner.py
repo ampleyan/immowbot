@@ -99,10 +99,10 @@ class CollectionQueue:
 
     def submit(self, user_id, dsn, search_id, transaction, selections=None):
         with self._lock:
-            if (self._active and self._active["user_id"] == user_id) or any(
-                job["user_id"] == user_id for job in self._pending
-            ):
-                raise ValueError("You already have a search running or queued.")
+            key = (user_id, transaction)
+            previous = self._latest.get(key)
+            if previous is not None and (previous is self._active or previous in self._pending):
+                raise ValueError("You already have a search running or queued in this workspace.")
             job = {
                 "user_id": user_id, "transaction": transaction, "started_at": time.time(),
                 "cancel_event": threading.Event(), "progress": {"status": "queued"},
@@ -110,7 +110,7 @@ class CollectionQueue:
                 "dsn": dsn, "search_id": search_id, "selections": selections,
             }
             self._pending.append(job)
-            self._latest[user_id] = job
+            self._latest[key] = job
             if self._runner is None:
                 self._runner = threading.Thread(target=self._run, daemon=True)
                 self._runner.start()
@@ -148,9 +148,9 @@ class CollectionQueue:
                 except queue.Empty:
                     break
 
-    def snapshot(self, user_id):
+    def snapshot(self, user_id, transaction):
         with self._lock:
-            job = self._latest.get(user_id)
+            job = self._latest.get((user_id, transaction))
             if job is None:
                 return None
             self._consume_progress(job)
@@ -168,9 +168,9 @@ class CollectionQueue:
                 **job["progress"],
             }
 
-    def cancel(self, user_id):
+    def cancel(self, user_id, transaction):
         with self._lock:
-            job = self._latest.get(user_id)
+            job = self._latest.get((user_id, transaction))
             if job is None:
                 return False
             if self._active is job:

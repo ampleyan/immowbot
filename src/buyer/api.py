@@ -555,12 +555,12 @@ def get_runs(request: Request, transaction: Literal["sale", "rent"] = "sale"):
 
 
 @app.get("/api/runs/stream")
-async def stream_progress(request: Request):
+async def stream_progress(request: Request, transaction: Literal["sale", "rent"] = "sale"):
     user_id = _require_current_user(request)["id"]
 
     async def generator():
         while True:
-            snapshot = _collections.snapshot(user_id)
+            snapshot = _collections.snapshot(user_id, transaction)
             if snapshot is None:
                 snapshot = {"alive": False, "queued": False, "phase": "idle"}
             translation = _translation_state(user_id, snapshot.pop("translation", None))
@@ -579,8 +579,8 @@ async def stream_progress(request: Request):
 
 
 @app.delete("/api/runs/active")
-def cancel_run(request: Request):
-    return {"ok": _collections.cancel(_require_current_user(request)["id"])}
+def cancel_run(request: Request, transaction: Literal["sale", "rent"] = "sale"):
+    return {"ok": _collections.cancel(_require_current_user(request)["id"], transaction)}
 
 
 def _queue_search(user_id, search_id, transaction, selections=None):

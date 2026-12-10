@@ -54,7 +54,7 @@ export const api = {
   getRunListings: (id) => req('GET', `/runs/${id}/listings`),
   startRun: rental => req('POST', '/runs' + rentalQuery(rental)),
   startSelectedRun: (listings, rental) => req('POST', '/runs/selected' + rentalQuery(rental), { listings }),
-  cancelRun: () => req('DELETE', '/runs/active'),
+  cancelRun: (rental = false) => req('DELETE', `/runs/active?transaction=${rental ? 'rent' : 'sale'}`),
   getLists: () => req('GET', '/lists'),
   createList: (name) => req('POST', '/lists', { name }),
   deleteList: (id) => req('DELETE', `/lists/${id}`),

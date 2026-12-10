@@ -43,17 +43,27 @@ async function loadNewPropertyCount() {
 
 const inviteToken = computed(() => route.name === 'register' ? route.params.token : null)
 const searchTools = ref(null)
-const collectionState = ref({ alive: false, checked: 0, saved: 0, portal: '', status: null, error: null, cancelling: false })
-let progressStream = null
+const idleCollection = { alive: false, queued: false }
+const collectionState = ref(idleCollection)
+const rentCollectionState = ref(idleCollection)
+const activeSearches = computed(() => [collectionState.value, rentCollectionState.value]
+  .filter(state => state.alive || state.queued))
+const runningSearch = computed(() => activeSearches.value.find(state => state.alive) || idleCollection)
+const progressStreams = []
 
-function connectProgressStream() {
-  if (progressStream) progressStream.close()
-  progressStream = new EventSource('/api/runs/stream')
-  progressStream.onmessage = (event) => {
-    collectionState.value = { ...collectionState.value, ...JSON.parse(event.data) }
-  }
-  progressStream.onerror = () => {
-    setTimeout(connectProgressStream, 3000)
+function closeProgressStreams() {
+  for (const stream of progressStreams.splice(0)) stream.close()
+}
+
+function connectProgressStreams() {
+  closeProgressStreams()
+  for (const [mode, state] of [['sale', collectionState], ['rent', rentCollectionState]]) {
+    state.value = idleCollection
+    const stream = new EventSource(`/api/runs/stream?transaction=${mode}`)
+    stream.onmessage = (event) => {
+      state.value = JSON.parse(event.data)
+    }
+    progressStreams.push(stream)
   }
 }
 
@@ -64,7 +74,7 @@ async function markAuthenticated() {
   username.value = user.username || ''
   isAdmin.value = Boolean(user.is_admin)
   authenticated.value = true
-  connectProgressStream()
+  connectProgressStreams()
   loadNewPropertyCount()
   if (alertInterval) clearInterval(alertInterval)
   alertInterval = setInterval(loadNewPropertyCount, 60000)
@@ -90,7 +100,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  if (progressStream) progressStream.close()
+  closeProgressStreams()
   if (alertInterval) clearInterval(alertInterval)
 })
 </script>
@@ -128,22 +138,22 @@ onUnmounted(() => {
           <RouterLink to="/pipeline" :aria-current="tab === 'pipeline' ? 'page' : undefined">Buy pipeline</RouterLink>
           <button type="button" class="workspace-search-action" aria-haspopup="dialog" @click="searchTools.showModal()">Buy search settings</button>
         </nav>
-        <div v-if="collectionState.alive || collectionState.queued" class="workspace-run-status" role="status">
-          <RouterLink :to="collectionState.transaction === 'rent' ? '/rent' : '/active'">
-            {{ collectionState.transaction === 'rent' ? 'Rent search' : 'Buy search' }}
-            {{ collectionState.queued ? `queued · position ${collectionState.queue_position}` : 'running' }}
+        <div v-if="activeSearches.length" class="workspace-run-status" role="status">
+          <RouterLink v-for="search in activeSearches" :key="search.transaction" :to="search.transaction === 'rent' ? '/rent' : '/active'">
+            {{ search.transaction === 'rent' ? 'Rent search' : 'Buy search' }}
+            {{ search.queued ? `queued · position ${search.queue_position}` : 'running' }}
           </RouterLink>
         </div>
       </header>
       <HelpModal v-if="showHelp" :version="appVersion" @close="showHelp = false" />
       <main id="main-content" class="tab-content" tabindex="-1">
-        <HomeView v-if="tab === 'home'" :collection-state="collectionState" />
+        <HomeView v-if="tab === 'home'" :collection-state="runningSearch" />
         <Listings v-else-if="tab === 'listings'" :username="username" :collection-state="collectionState" :initial-sort="route.query.sort === 'score' ? 'score' : 'lastUpdated'" :triage-filter="typeof route.query.triage === 'string' ? route.query.triage : 'all'" />
-        <RentSearch v-else-if="tab === 'rent' || tab === 'rent-pipeline'" :username="username" :collection-state="collectionState" :show-pipeline="tab === 'rent-pipeline'" />
+        <RentSearch v-else-if="tab === 'rent' || tab === 'rent-pipeline'" :username="username" :collection-state="rentCollectionState" :show-pipeline="tab === 'rent-pipeline'" />
         <Alerts v-else-if="tab === 'alerts'" />
         <Lists v-else-if="tab === 'lists'" />
         <Pipeline v-else-if="tab === 'pipeline'" />
-        <Manage v-else-if="tab === 'manage'" :collection-state="collectionState" :is-admin="isAdmin" :initial-section="route.path === '/settings' || route.query.section === 'settings' ? 'settings' : 'tools'" />
+        <Manage v-else-if="tab === 'manage'" :collection-state="runningSearch" :is-admin="isAdmin" :initial-section="route.path === '/settings' || route.query.section === 'settings' ? 'settings' : 'tools'" />
       </main>
     </div>
   </div>
