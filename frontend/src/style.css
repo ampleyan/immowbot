@@ -545,29 +545,15 @@ html.theme-vlaams .search-input:focus { border-color: var(--gold); box-shadow: 0
 .map-card-marker-mini:hover { opacity: 1; }
 .map-house-marker { display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid #fff; border-radius: 50%; background: var(--accent, var(--text-2)); box-shadow: 0 1px 5px rgba(16,24,40,0.45); }
 .map-house-marker svg { width: 17px; height: 17px; fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
-.leaflet-container .leaflet-marker-pane .map-card-marker img { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; padding: 0 !important; border: none !important; }
-.map-card-pin { box-sizing: border-box; width: 100%; border-radius: 8px; background: #fff; box-shadow: 0 3px 14px rgba(16,24,40,0.35); border: 2.5px solid var(--accent, var(--text-2)); overflow: visible; position: relative; }
-.map-card-img-wrap { position: relative; width: 100%; height: 60px; overflow: hidden; border-radius: 5px 5px 0 0; background: var(--canvas); }
-.map-card-img { width: 100%; height: 100%; object-fit: cover; display: none; position: absolute; inset: 0; }
-.map-card-img.active { display: block; }
-.map-card-img-empty { width: 100%; height: 100%; display: none; position: absolute; inset: 0; }
-.map-card-img-empty.active { display: block; }
-.map-carousel-btn { position: absolute; top: 50%; transform: translateY(-50%); background: #000; color: #fff; border: none; border-radius: 4px; padding: 2px 7px; font-size: 1.1rem; line-height: 1.3; cursor: pointer; z-index: 2; transition: opacity 0.15s; opacity: 0.85; }
-.map-carousel-btn:hover { opacity: 1; }
-.map-carousel-prev { left: 4px; }
-.map-carousel-next { right: 4px; }
-.map-carousel-dots { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); display: flex; gap: 3px; z-index: 2; pointer-events: none; }
-.map-carousel-dot { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.5); }
-.map-carousel-dot.active { background: #fff; }
-.map-card-score { position: absolute; top: 5px; left: 5px; background: var(--accent, var(--text-2)); color: #fff; font-size: 0.8rem; font-weight: 700; padding: 2px 6px; border-radius: 10px; z-index: 1; }
-.map-card-liked { color: #fff; z-index: 1; background: var(--bad); border-radius: 10px; padding: 2px 8px; font-size: 0.8rem; position: absolute; top: 5px; right: 5px; }
-.map-card-footer { display: flex; align-items: center; justify-content: space-between; padding: 4px 7px; gap: 4px; min-height: 22px; background: var(--accent, var(--text-2)); border-radius: 0 0 5px 5px; }
-.map-card-price { font-size: 0.8rem; font-weight: 700; color: #fff; white-space: nowrap; }
-.map-card-stars { display: flex; gap: 0; line-height: 1; }
-.mstar { font-size: 0.8rem; }
-.mstar.filled { color: #FCD34D; }
-.mstar:not(.filled) { color: rgba(255,255,255,0.4); }
-.map-card-arrow { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-top: 10px solid var(--accent, var(--text-2)); }
+.map-pill { display:inline-flex; align-items:center; justify-content:center; gap:3px; min-width:54px; height:26px; padding:0 8px; border:2px solid #fff; border-radius:13px; background:var(--accent, var(--text-2)); box-shadow:0 1px 5px rgba(16,24,40,0.45); color:#fff; font-size:.8rem; font-weight:700; white-space:nowrap; transition:transform .12s; }
+.map-pill b { font-size:.8rem; color:#fecdd3; }
+.map-pill:hover { transform:scale(1.12); }
+.map-pill-focused { height:30px; padding:0 11px; border-color:var(--ink); box-shadow:0 0 0 3px #fff, 0 2px 8px rgba(16,24,40,0.5); }
+.map-cluster { display:grid; place-items:center; width:40px; height:40px; border:3px solid var(--accent, var(--text-2)); border-radius:50%; background:#fff; box-shadow:0 1px 6px rgba(16,24,40,0.45); color:var(--ink); font-size:.9rem; font-weight:700; cursor:pointer; }
+.map-cluster:hover { background:var(--canvas); }
+.map-cluster-list { list-style:none; margin:0; padding:0; max-height:220px; overflow:auto; }
+.map-cluster-list button { display:block; width:100%; padding:.45rem .3rem; border:0; border-bottom:1px solid var(--line); background:transparent; color:var(--ink); font:inherit; text-align:start; cursor:pointer; }
+.map-cluster-list button:hover { background:var(--canvas); }
 .map-legend { position: absolute; z-index: 400; left: 0.65rem; top: 0.65rem; display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; max-width: calc(100% - 4.5rem); padding: 0.4rem 0.55rem; border-radius: 6px; background: rgba(255,255,255,0.94); box-shadow: 0 1px 4px rgba(16,24,40,0.15); color: var(--text-1b); font-size: 0.8rem; pointer-events: none; }
 .map-legend span { display: inline-flex; align-items: center; gap: 0.25rem; }
 .legend-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
@@ -1994,3 +1980,8 @@ html.theme-vlaams .home-search-choices a { background:#231f15; border-color:#726
 .settings-dialog :is(input,select,textarea) { font:inherit; }
 .settings-dialog .data-error { padding:.5rem .7rem; border-radius:var(--radius-sm); }
 .settings-panels :is(input:not([type="checkbox"]),select) { font-size:1rem; }
+
+.account-initial { display:inline-grid; place-items:center; width:1.7rem; height:1.7rem; margin-inline-end:.5rem; border-radius:50%; background:var(--chrome-accent); color:var(--chrome-on-accent); font-size:.85rem; font-weight:700; text-transform:uppercase; flex:none; }
+.account-menu > summary { display:inline-flex; align-items:center; }
+.account-menu-user { padding:.4rem .7rem; border-bottom:1px solid var(--chrome-line); margin-bottom:.25rem; font-weight:700; }
+.account-menu-user small { display:block; font-weight:400; color:var(--chrome-muted); }

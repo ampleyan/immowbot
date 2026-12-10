@@ -190,8 +190,9 @@ onUnmounted(() => {
             </RouterLink>
             <RouterLink class="workspace-utility-link" to="/manage" :aria-current="tab === 'manage' ? 'page' : undefined">Manage</RouterLink>
             <details ref="accountMenu" class="account-menu">
-              <summary class="workspace-utility-link" aria-label="Account menu">{{ username || 'Account' }}</summary>
+              <summary class="workspace-utility-link" aria-label="Account menu" :title="`Signed in as ${username}`"><span class="account-initial" aria-hidden="true">{{ (username || '?').charAt(0) }}</span>{{ username || 'Account' }}</summary>
               <div class="account-menu-panel">
+                <p class="account-menu-user"><small>Signed in as</small>{{ username }}</p>
                 <button type="button" @click="showHelp = true; closeAccountMenu()">Help</button>
                 <button type="button" @click="toggleTheme">{{ theme === 'vlaams' ? 'Use default theme' : 'Use Vlaams theme' }}</button>
                 <button type="button" :disabled="loggingOut" @click="logout">{{ loggingOut ? 'Logging out…' : 'Log out' }}</button>

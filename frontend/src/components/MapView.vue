@@ -39,6 +39,8 @@ let map = null
 let markerLayer = null
 let viewportInitialized = false
 let lastSignature = ''
+let visibleListings = []
+let focusedMarker = null
 
 function qualityLabel(listing) {
   if (listing._score == null) return listing._exclusions?.length ? 'Excluded' : 'Not scored'
@@ -51,18 +53,6 @@ function escapeHtml(value) {
 
 function mappableListings() {
   return props.listings.filter(listing => listing.latitude !== null && listing.latitude !== undefined && listing.latitude !== '' && listing.longitude !== null && listing.longitude !== undefined && listing.longitude !== '' && Number.isFinite(Number(listing.latitude)) && Number.isFinite(Number(listing.longitude)))
-}
-
-function imageUrl(listing) {
-  const details = listing.all_property_details || {}
-  const candidates = [
-    listing.image_url_1,
-    listing.image_url_2,
-    details['Image 1 URL'],
-    details['Image 2 URL'],
-    ...(Array.isArray(listing.images) ? listing.images : []),
-  ]
-  return candidates.find(url => typeof url === 'string' && url.startsWith('http')) || null
 }
 
 function imageUrls(listing) {
@@ -106,40 +96,117 @@ function listingSignature(listings) {
   return `${props.focusUrl || ''}|${props.onlyFocused}|${listings.map(listing => [listing.url, listing.latitude, listing.longitude, listing._score, listing.image_url_1, listingStatus(listing), listing._workflow?.rating].join('|')).join(';;')}`
 }
 
-function starsHtml(rating) {
-  const n = rating || 0
-  return Array.from({ length: 5 }, (_, i) => `<span class="${i < n ? 'mstar filled' : 'mstar'}">${i < n ? '★' : '☆'}</span>`).join('')
+const CLUSTER_CELL_PX = 64
+
+function priceLabel(listing) {
+  if (!listing.price) return '—'
+  return listing.transaction_type === 'rent'
+    ? `€${Math.round(listing.price).toLocaleString('nl-BE')}`
+    : `€${Math.round(listing.price / 1000)}k`
 }
 
-function cardMarkerHtml(listing) {
-  if (props.focusUrl && listing.url !== props.focusUrl) {
-    const accessibleLabel = listing._score == null ? 'Not scored' : `Score ${Math.round(listing._score)} out of 100, ${qualityLabel(listing)}`
-    return `<div class="map-house-marker" style="--accent:${scoreColor(listing._score)}" aria-label="${escapeHtml(`${formatListingAddress(listing)}. ${accessibleLabel}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></div>`
-  }
-  const imgs = imageUrls(listing)
+function pillHtml(listing, focused) {
   const color = scoreColor(listing._score)
-  const liked = LIKED_STATUSES.has(listingStatus(listing))
-  const rating = listing._workflow?.rating || 0
-  const price = listing.price ? (listing.transaction_type === 'rent' ? `€${Math.round(listing.price).toLocaleString('nl-BE')}/mo` : `€${Math.round(listing.price / 1000)}k`) : '—'
-  const imgHtml = imgs.length
-    ? imgs.map((url, i) => `<img src="${escapeHtml(url)}" referrerpolicy="no-referrer" class="map-card-img${i === 0 ? ' active' : ''}" data-idx="${i}" onerror="this.remove()">`).join('')
-    : '<div class="map-card-img active map-card-img-empty"></div>'
-  const nav = imgs.length > 1
-    ? `<button class="map-carousel-btn map-carousel-prev" data-dir="-1">‹</button><button class="map-carousel-btn map-carousel-next" data-dir="1">›</button><span class="map-carousel-dots">${imgs.map((_, i) => `<i class="map-carousel-dot${i === 0 ? ' active' : ''}"></i>`).join('')}</span>`
-    : ''
-  return `<div class="map-card-pin" style="--accent:${color}">
-    <div class="map-card-img-wrap">
-      ${imgHtml}
-      <span class="map-card-score" style="background:${color}">${listing._score != null ? Math.round(listing._score) : '—'}</span>
-      ${liked ? '<span class="map-card-liked">♥</span>' : ''}
-      ${nav}
-    </div>
-    <div class="map-card-footer">
-      <span class="map-card-price">${price}</span>
-      <span class="map-card-stars">${rating ? starsHtml(rating) : ''}</span>
-    </div>
-    <div class="map-card-arrow" style="border-top-color:${color}"></div>
-  </div>`
+  const liked = LIKED_STATUSES.has(listingStatus(listing)) ? '<b aria-hidden="true">♥</b>' : ''
+  return `<div class="map-pill${focused ? ' map-pill-focused' : ''}" style="--accent:${color}">${liked}${escapeHtml(priceLabel(listing))}</div>`
+}
+
+function houseHtml(listing) {
+  const accessibleLabel = listing._score == null ? 'Not scored' : `Score ${Math.round(listing._score)} out of 100, ${qualityLabel(listing)}`
+  return `<div class="map-house-marker" style="--accent:${scoreColor(listing._score)}" aria-label="${escapeHtml(`${formatListingAddress(listing)}. ${accessibleLabel}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></div>`
+}
+
+function bindPopup(marker, listing) {
+  marker.bindPopup(popupHtml(listing), { closeButton: true, maxWidth: 380, minWidth: 320 })
+  marker.on('popupopen', event => {
+    const popupEl = event.popup.getElement()
+    popupEl?.querySelector('[data-listing-url]')?.addEventListener('click', () => emit('select', listing.url))
+    const carouselImg = popupEl?.querySelector('.map-popup-image[data-imgs]')
+    if (!carouselImg) return
+    const allImgs = JSON.parse(carouselImg.dataset.imgs || '[]')
+    const counter = popupEl.querySelector('.map-popup-img-count')
+    popupEl.querySelectorAll('.map-popup-nav').forEach(btn => {
+      L.DomEvent.disableClickPropagation(btn)
+      btn.addEventListener('click', () => {
+        const idx = (parseInt(carouselImg.dataset.idx) + parseInt(btn.dataset.dir) + allImgs.length) % allImgs.length
+        carouselImg.src = allImgs[idx]
+        carouselImg.dataset.idx = idx
+        if (counter) counter.textContent = `${idx + 1} / ${allImgs.length}`
+      })
+    })
+  })
+}
+
+function singleMarker(listing) {
+  const dimmed = !!props.focusUrl && listing.url !== props.focusUrl
+  const focused = !!props.focusUrl && !dimmed
+  const size = dimmed ? [30, 30] : [64, 26]
+  const marker = L.marker([Number(listing.latitude), Number(listing.longitude)], {
+    icon: L.divIcon({
+      className: `map-card-marker${dimmed ? ' map-card-marker-mini' : ''}`,
+      html: dimmed ? houseHtml(listing) : pillHtml(listing, focused),
+      iconSize: size,
+      iconAnchor: [size[0] / 2, size[1] / 2],
+    }),
+    title: `${formatListingAddress(listing)}${listing._score == null ? '' : ` — ${Math.round(listing._score)} / 100, ${qualityLabel(listing)}`}`,
+    zIndexOffset: focused ? 1000 : Math.round(listing._score || 0),
+  })
+  bindPopup(marker, listing)
+  return marker
+}
+
+function clusterMarker(group) {
+  const best = group.reduce((top, item) => ((item._score ?? -1) > (top._score ?? -1) ? item : top), group[0])
+  const lat = group.reduce((sum, item) => sum + Number(item.latitude), 0) / group.length
+  const lng = group.reduce((sum, item) => sum + Number(item.longitude), 0) / group.length
+  const marker = L.marker([lat, lng], {
+    icon: L.divIcon({
+      className: 'map-card-marker',
+      html: `<div class="map-cluster" style="--accent:${scoreColor(best._score)}">${group.length}</div>`,
+      iconSize: [40, 40],
+      iconAnchor: [20, 20],
+    }),
+    title: `${group.length} listings here${best._score == null ? '' : `, best score ${Math.round(best._score)} / 100`}. Select to zoom in.`,
+    zIndexOffset: 500,
+  })
+  marker.on('click', () => {
+    const lats = group.map(item => Number(item.latitude))
+    const lngs = group.map(item => Number(item.longitude))
+    const spread = Math.max(...lats) - Math.min(...lats) + Math.max(...lngs) - Math.min(...lngs)
+    if (spread < 0.00005 || map.getZoom() >= map.getMaxZoom() - 1) {
+      const rows = group.map((item, index) => `<li><button type="button" data-index="${index}"><strong>${escapeHtml(priceLabel(item))}${item.transaction_type === 'rent' ? '/mo' : ''}</strong> ${escapeHtml(formatListingAddress(item))}</button></li>`).join('')
+      const popup = L.popup({ maxWidth: 320 }).setLatLng(marker.getLatLng()).setContent(`<ul class="map-cluster-list">${rows}</ul>`).openOn(map)
+      popup.getElement()?.querySelectorAll('[data-index]').forEach(button => {
+        button.addEventListener('click', () => { map.closePopup(); emit('select', group[Number(button.dataset.index)].url) })
+      })
+      return
+    }
+    map.fitBounds(L.latLngBounds(group.map(item => [Number(item.latitude), Number(item.longitude)])), { padding: [48, 48], maxZoom: map.getMaxZoom() - 1 })
+  })
+  return marker
+}
+
+function drawMarkers() {
+  if (!map || !markerLayer) return
+  markerLayer.clearLayers()
+  const zoom = map.getZoom()
+  const cells = new Map()
+  let focused = null
+  for (const listing of visibleListings) {
+    if (props.focusUrl && listing.url === props.focusUrl) { focused = listing; continue }
+    const point = map.project([Number(listing.latitude), Number(listing.longitude)], zoom)
+    const key = `${Math.floor(point.x / CLUSTER_CELL_PX)}:${Math.floor(point.y / CLUSTER_CELL_PX)}`
+    if (!cells.has(key)) cells.set(key, [])
+    cells.get(key).push(listing)
+  }
+  for (const group of cells.values()) {
+    (group.length === 1 || props.focusUrl ? group.map(singleMarker) : [clusterMarker(group)]).forEach(marker => marker.addTo(markerLayer))
+  }
+  if (focused) {
+    const marker = singleMarker(focused)
+    marker.addTo(markerLayer)
+    focusedMarker = marker
+  }
 }
 
 function renderMarkers() {
@@ -150,70 +217,13 @@ function renderMarkers() {
   const signature = listingSignature(markers)
   if (signature === lastSignature) return
   lastSignature = signature
-  markerLayer.clearLayers()
-  const bounds = []
-  let focusedMarker = null
-  for (const listing of markers) {
-    const latLng = [Number(listing.latitude), Number(listing.longitude)]
-    bounds.push(latLng)
-    const compact = !!props.focusUrl && listing.url !== props.focusUrl
-    const W = compact ? 34 : 130
-    const H = compact ? 40 : 90
-    const marker = L.marker(latLng, {
-      icon: L.divIcon({
-        className: `map-card-marker${compact ? ' map-card-marker-mini' : ''}`,
-        html: cardMarkerHtml(listing),
-        iconSize: [W, H],
-        iconAnchor: [W / 2, H],
-      }),
-      title: `${formatListingAddress(listing)}${listing._score == null ? '' : ` — ${Math.round(listing._score)} / 100, ${qualityLabel(listing)}`}`,
-      zIndexOffset: listing.url === props.focusUrl ? 1000 : 0,
-    })
-    marker.bindPopup(popupHtml(listing), { closeButton: true, maxWidth: 380, minWidth: 320 })
-    marker.on('popupopen', event => {
-      const popupEl = event.popup.getElement()
-      const button = popupEl?.querySelector('[data-listing-url]')
-      button?.addEventListener('click', () => emit('select', listing.url))
-      const carouselImg = popupEl?.querySelector('.map-popup-image[data-imgs]')
-      if (carouselImg) {
-        const allImgs = JSON.parse(carouselImg.dataset.imgs || '[]')
-        const counter = popupEl.querySelector('.map-popup-img-count')
-        popupEl.querySelectorAll('.map-popup-nav').forEach(btn => {
-          L.DomEvent.disableClickPropagation(btn)
-          btn.addEventListener('click', () => {
-            let idx = (parseInt(carouselImg.dataset.idx) + parseInt(btn.dataset.dir) + allImgs.length) % allImgs.length
-            carouselImg.src = allImgs[idx]
-            carouselImg.dataset.idx = idx
-            if (counter) counter.textContent = `${idx + 1} / ${allImgs.length}`
-          })
-        })
-      }
-    })
-    marker.on('add', () => {
-      const el = marker.getElement()
-      if (!el) return
-      L.DomEvent.disableScrollPropagation(el)
-      const imgs = el.querySelectorAll('.map-card-img[data-idx]')
-      const dots = el.querySelectorAll('.map-carousel-dot')
-      if (imgs.length < 2) return
-      let current = 0
-      el.querySelectorAll('.map-carousel-btn').forEach(btn => {
-        L.DomEvent.disableClickPropagation(btn)
-        btn.addEventListener('click', () => {
-          imgs[current].classList.remove('active')
-          dots[current]?.classList.remove('active')
-          current = (current + Number(btn.dataset.dir) + imgs.length) % imgs.length
-          imgs[current].classList.add('active')
-          dots[current]?.classList.add('active')
-        })
-      })
-    })
-    marker.addTo(markerLayer)
-    if (listing.url === props.focusUrl) focusedMarker = marker
-  }
+  visibleListings = markers
+  const bounds = markers.map(listing => [Number(listing.latitude), Number(listing.longitude)])
   if (!viewportInitialized && bounds.length === 1) map.setView(bounds[0], 13)
   if (!viewportInitialized && bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 14 })
   if (bounds.length) viewportInitialized = true
+  focusedMarker = null
+  drawMarkers()
   if (focusedMarker) {
     map.setView(focusedMarker.getLatLng(), Math.max(map.getZoom(), 14), { animate: true })
     focusedMarker.openPopup()
@@ -235,6 +245,7 @@ onMounted(() => {
   markerLayer = L.layerGroup().addTo(map)
   map.setView([50.85, 4.35], 8)
   map.on('moveend zoomend', emitBounds)
+  map.on('zoomend', drawMarkers)
   renderMarkers()
 })
 
