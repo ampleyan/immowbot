@@ -1997,3 +1997,30 @@ html.theme-vlaams .home-search-choices a { background:#231f15; border-color:#726
   .card-inner .card-id { display: flex; flex-wrap: wrap; gap: 2px 12px; }
   .card-inner .card-id > :first-child { flex-basis: 100%; overflow-wrap: anywhere; }
 }
+
+/* ── Spacing pass: one page rhythm ── */
+:root { --page-pad: 1.875rem; --space-1: 0.5rem; --space-2: 0.75rem; --space-3: 1rem; --space-4: 1.5rem; }
+.tab-content { padding: var(--space-3) var(--page-pad) 3rem; }
+.tab-content > * { max-width: 1480px; margin-inline: auto; }
+/* one page title style */
+.today-header h1, .pipeline-heading h1, .manage-view h2 { margin: 0; color: var(--burgundy); font-size: 1.4rem; font-weight: 700; letter-spacing: -0.02em; }
+.pipeline-kicker { display: none; }
+.pipeline-view { padding: 0 0 2rem; }
+.pipeline-heading { margin-bottom: var(--space-3); }
+/* Listings: stat tiles become one quiet summary line, stacked controls tighten up */
+.metrics { gap: var(--space-1); margin-bottom: var(--space-2); }
+.metric-card { display: flex; align-items: baseline; gap: 0.5rem; padding: 0.4rem 0.75rem; box-shadow: none; }
+.metric-label { margin: 0; }
+.metric-value { font-size: 1.1rem; }
+.last-updated { margin-bottom: var(--space-1); }
+.show-excluded-row { margin-bottom: var(--space-1); }
+.search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.search-bar { margin-bottom: var(--space-1); }
+.filter-bar, .status-panel, .triage-panel, .list-controls { margin-bottom: var(--space-1); }
+.list-controls { padding: 0.25rem 0.1rem; }
+.manage-view .status-panel { margin-bottom: var(--space-3); }
+/* cards: calmer rhythm and larger tap targets for actions */
+.card-action-btn { min-width: 34px; min-height: 34px; }
+@media (max-width: 720px) { :root { --page-pad: 0.75rem; } }
+.card { margin-bottom: var(--space-1); }
+.card-inner { padding: var(--space-2) var(--space-3); }

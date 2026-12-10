@@ -130,9 +130,9 @@ onMounted(load)
 </template>
 
 <style scoped>
-.today { max-width: 1040px; margin: 0 auto; padding: .5rem 0 2rem; }
-.today-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0; }
-.today-header h1 { font-size: 1.75rem; letter-spacing: -.02em; }
+.today { padding: 0 0 2rem; }
+.today-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: var(--space-3); }
+
 .today-run { display: inline-flex; align-items: center; gap: .5rem; padding: .4rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--text-1b); }
 .today-run.running { border-color: #a7f3d0; background: #ecfdf3; color: #047857; }
 .today-run-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--text-3); }
