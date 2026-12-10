@@ -22,6 +22,9 @@ ENV APP_VERSION=$APP_VERSION
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
+ARG APP_REVISION
+ENV APP_REVISION=$APP_REVISION
+
 COPY VERSION ./
 COPY migrations/ ./migrations/
 COPY scripts/migrate_if_empty.py ./scripts/migrate_if_empty.py

@@ -65,12 +65,21 @@ TRUSTED_IPS=127.0.0.1,::1,169.224.189.199
 > On Windows, set `OLLAMA_HOST=0.0.0.0` permanently and allow port 11434 through the firewall.
 
 ### Deploy / update
+
+The Deploy workflow publishes a multi-platform image to GitHub Container Registry.
+The self-hosted runner pulls the image by digest and replaces the running app.
+It then checks the deployed commit and Rent bundle on localhost and the public URL.
+
+For a manual deploy from this checkout, set `IMMOWBOT_IMAGE` to the published
+`ghcr.io/ampleyan/immowbot@sha256:…` reference and authenticate to GHCR:
+
 ```bash
-ssh ampleyan@kodisrv
-cd ~/projects/immowbot
-git pull
-docker compose up -d --build
+docker compose -f docker-compose.yml -f docker-compose.deploy.yml pull app
+docker compose -f docker-compose.yml -f docker-compose.deploy.yml up -d --no-build --no-deps --wait app
 ```
+
+The app-only deployment expects the existing production dependencies and database
+network to be running.
 
 ### Networking setup (already done, recorded here for rebuild)
 `docker-compose.yml` attaches the app to `postgres_default` (external network from `rpi-postgresql`).

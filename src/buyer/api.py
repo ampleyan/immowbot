@@ -287,7 +287,7 @@ if not APP_VERSION or APP_VERSION == "dev":
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "version": APP_VERSION}
+    return {"status": "ok", "version": APP_VERSION, "revision": os.getenv("APP_REVISION") or None}
 
 
 @app.post("/api/auth/login")
