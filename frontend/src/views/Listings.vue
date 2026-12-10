@@ -491,14 +491,13 @@ function handleKeyboard(event) {
           <button v-for="s in review.WORKFLOW_STATUSES" :key="s" :class="['status-option', { active: review.statusFilter === s }]" type="button" @click="review.statusFilter = s">
             {{ s }} <span>{{ review.statusCounts[s] }}</span>
           </button>
+          <div v-if="review.statusFilter === 'pending'" class="triage-group" role="group" aria-label="Triage">
+            <strong>Triage</strong>
+            <button v-for="option in [{ key: 'all', label: 'All' }, { key: 'new', label: 'New' }, { key: 'changed', label: 'Changed' }, { key: 'follow-up', label: 'Follow-ups' }]" :key="option.key" :class="['triage-option', { active: review.triageFilter === option.key }]" type="button" @click="review.triageFilter = option.key">
+              {{ option.label }} <span>{{ review.triageCounts[option.key] }}</span>
+            </button>
+          </div>
           <a v-if="!rental" class="status-export-btn" href="/api/export/interested" download title="Export interested properties to Excel">↓ Export</a>
-        </div>
-
-        <div v-if="review.statusFilter === 'pending'" class="triage-panel">
-          <strong>Triage</strong>
-          <button v-for="option in [{ key: 'all', label: 'All' }, { key: 'new', label: 'New' }, { key: 'changed', label: 'Changed' }, { key: 'follow-up', label: 'Follow-ups' }]" :key="option.key" :class="['triage-option', { active: review.triageFilter === option.key }]" type="button" @click="review.triageFilter = option.key">
-            {{ option.label }} <span>{{ review.triageCounts[option.key] }}</span>
-          </button>
         </div>
       </component>
 

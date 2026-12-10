@@ -2024,3 +2024,9 @@ html.theme-vlaams .home-search-choices a { background:#231f15; border-color:#726
 @media (max-width: 720px) { :root { --page-pad: 0.75rem; } }
 .card { margin-bottom: var(--space-1); }
 .card-inner { padding: var(--space-2) var(--space-3); }
+/* Status and Triage share one row; Triage sits after a divider and wraps below on narrow screens */
+.status-panel { flex-wrap: wrap; row-gap: 0.25rem; }
+.triage-group { display: flex; align-items: center; gap: 0.25rem; padding-left: 0.75rem; margin-left: 0.5rem; border-left: 1px solid var(--line); color: var(--text-2); font-size: 0.8rem; }
+.triage-group strong { margin-right: 0.15rem; }
+.status-panel .status-export-btn { margin-left: auto; }
+@media (max-width: 1100px) { .triage-group { flex-basis: 100%; margin-left: 0; padding: 0.25rem 0 0; border-left: 0; border-top: 1px solid var(--line); } }
