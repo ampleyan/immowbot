@@ -40,6 +40,7 @@ const savingUrl = ref(null)
 const reviewedOpen = ref(false)
 const listingsLoading = ref(false)
 const listingsError = ref('')
+let listingRequest = 0
 const lastLoadedAt = ref(null)
 const visibleCount = ref(40)
 const lazyLoadTarget = ref(null)
@@ -68,16 +69,25 @@ async function refreshAfterSearchConfigUpdate() {
   await loadListings()
 }
 
-async function loadListings() {
-  listingsLoading.value = true
-  listingsError.value = ''
+async function loadListings({ background = false } = {}) {
+  const request = ++listingRequest
+  if (!background) {
+    listingsLoading.value = true
+    listingsError.value = ''
+  }
   try {
-    listings.value = await api.listings(props.rental)
+    const results = await api.listings(props.rental)
+    if (request !== listingRequest) return
+    listings.value = results
+    listingsError.value = ''
     lastLoadedAt.value = new Date()
   } catch (error) {
-    listingsError.value = error.message || 'Could not refresh listings.'
+    if (request === listingRequest && !background) {
+      listingsError.value = error.message || 'Could not refresh listings.'
+    }
+  } finally {
+    if (request === listingRequest) listingsLoading.value = false
   }
-  listingsLoading.value = false
 }
 async function loadLists() {
   if (props.rental) return
@@ -88,13 +98,17 @@ async function loadAlerts() {
   try { alerts.value = await api.getAlerts() } catch {}
 }
 
-let scrapeWasActive = props.collectionState.alive
-watch(() => props.collectionState.alive, async (alive) => {
-  if (alive) {
-    scrapeWasActive = true
-  } else if (scrapeWasActive) {
-    scrapeWasActive = false
-    await Promise.all([loadListings(), loadLists(), loadAlerts()])
+watch([
+  () => props.collectionState.alive,
+  () => props.collectionState.saved,
+  () => props.collectionState.started_at,
+], ([alive, saved, startedAt], [wasAlive, previousSaved, previousStart]) => {
+  if (!alive && wasAlive) {
+    loadListings({ background: props.rental })
+    loadLists()
+    loadAlerts()
+  } else if (props.rental && alive && saved > 0 && (saved !== previousSaved || startedAt !== previousStart)) {
+    loadListings({ background: true })
   }
 })
 
@@ -182,8 +196,8 @@ function observeLazyLoad() {
   lazyLoadObserver.observe(lazyLoadTarget.value)
 }
 
-watch(() => review.displayList, () => {
-  visibleCount.value = 40
+watch([() => review.displayList, listings], ([, updated], [, previous]) => {
+  if (!props.rental || updated === previous || !props.collectionState.alive) visibleCount.value = 40
   nextTick(observeLazyLoad)
 })
 
@@ -351,7 +365,7 @@ function handleKeyboard(event) {
     </div>
 
     <LoadingSpinner v-if="listingsLoading && !listings.length" label="Loading listings" />
-    <div v-if="!listings.length && !listingsLoading && !listingsError" class="empty">{{ rental ? 'No rentals yet. Run a rent search above.' : 'No listings yet. Run a search from the sidebar.' }}</div>
+    <div v-if="!listings.length && !listingsLoading && !listingsError" class="empty">{{ rental ? (collectionState.alive ? 'Matching rentals will appear here as they are saved.' : 'No rentals yet. Run a rent search above.') : 'No listings yet. Run a search from the sidebar.' }}</div>
 
     <template v-if="listings.length">
       <div class="show-excluded-row">

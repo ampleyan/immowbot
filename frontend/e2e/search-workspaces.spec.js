@@ -138,6 +138,13 @@ test('Rent shows queued and running progress even when event streaming is unavai
     if (pathname === '/api/config') {
       return route.fulfill({ json: { postcodes: ['2000'], portals: ['zimmo'], max_price: 1500 } })
     }
+    if (pathname === '/api/listings') {
+      return route.fulfill({ json: phase === 'scraping' ? [{
+        url: 'https://example.test/first-rental', source: 'zimmo', source_listing_id: 'first',
+        address: '7 Early Results Street', postcode: '2000', property_type: 'apartment',
+        price: 1200, _score: 82, _exclusions: [], _workflow: { status: 'New' },
+      }] : [] })
+    }
     if (pathname === '/api/runs/progress') return route.fulfill({ json: snapshot() })
     if (pathname === '/api/runs' && route.request().method() === 'POST') {
       phase = 'queued'
@@ -152,6 +159,8 @@ test('Rent shows queued and running progress even when event streaming is unavai
   phase = 'scraping'
   await expect(page.getByText('12 checked')).toBeVisible()
   await expect(page.getByText('4 saved')).toBeVisible()
+  await expect(page.locator('.card').getByText(/7 Early Results Street/).first()).toBeVisible()
+  await expect(page.getByText('Portal 2 of 5')).toBeVisible()
   await page.reload()
   await expect(page.getByText('Portal 2 of 5')).toBeVisible()
 })

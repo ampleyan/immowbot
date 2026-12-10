@@ -198,7 +198,7 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
             nonlocal checked, streamed
             streamed = True
             checked += 1
-            if checked % batch_size == 0:
+            if checked % batch_size == 0 or (transaction == "rent" and not saved_total and pending):
                 flush()
 
         if on_progress:

@@ -182,6 +182,36 @@ class CollectorTest(PostgresDatabaseTestCase):
         run_collection(self.store, delta_search_id, manager)
         self.assertEqual(manager.scraper.existing_properties, set())
 
+    def test_first_rental_is_readable_while_portal_is_still_scraping(self):
+        from src.buyer.listing_reader import read_listing_results
+
+        search_id = self.store.save_search(
+            self.user_id, RENT_SEARCH_NAME, "home",
+            {**DEFAULT_RENT_SEARCH, "portals": ["immoweb"]},
+        )
+        store = self.store
+        user_id = self.user_id
+        runtime_dsn = self.runtime_dsn
+        observed = []
+
+        class StreamingScraper:
+            def scrape_website(self, website, on_listing, on_checked, **kwargs):
+                on_listing({
+                    **_make_raw(website, "first", price=1200),
+                    "url": "https://immoweb.be/en/classified/apartment/for-rent/antwerp/2000/1",
+                })
+                on_checked()
+                reader = PropertyStore(runtime_dsn)
+                try:
+                    observed.extend(read_listing_results(reader, user_id, search_id, transaction_type="rent"))
+                finally:
+                    reader.close()
+                return []
+
+        run_collection(store, search_id, StreamingScraper())
+        self.assertEqual([listing["source_listing_id"] for listing in observed], ["first"])
+        self.assertIsNotNone(observed[0]["_score"])
+
     def test_collection_persists_listings_after_each_batch_of_five_checks(self):
         class StreamingScraper:
             def scrape_website(self, website, on_listing, on_checked, **kwargs):
