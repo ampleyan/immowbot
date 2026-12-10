@@ -20,6 +20,16 @@ _Avoid_: Rejected listing, discarded property
 A collection run that discovers search-result URLs but fetches details only for listings not seen previously.
 _Avoid_: Date search, incremental date range
 
+## Review
+
+**Status**:
+Where a listing sits in the user's decision process: Pending, Interested, Contacted, Visit planned, Offer, On hold or Rejected.
+_Avoid_: Stage, state
+
+**Triage**:
+What needs the user's attention right now, independent of Status: New, Changed or Follow-ups.
+_Avoid_: Inbox, queue
+
 ## Map
 
 **Map view**:
