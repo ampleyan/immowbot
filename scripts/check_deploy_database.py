@@ -1,5 +1,6 @@
 """Verify the production database from the application container before replacing it."""
 
+import ipaddress
 import os
 
 import psycopg
@@ -21,7 +22,9 @@ def check_connection(dsn):
 def connection_error(error):
     reason = str(error).lower()
     for phrase in ("no pg_hba.conf entry", "password authentication failed", "connection refused",
-                   "timeout expired", "could not translate host name", "no route to host"):
+                   "timeout expired", "could not translate host name", "no route to host",
+                   "network is unreachable", "server closed the connection", "no such file or directory",
+                   "name or service not known", "temporary failure in name resolution", "connection timed out"):
         if phrase in reason:
             return phrase
     return type(error).__name__
@@ -33,14 +36,22 @@ def main():
         check_connection(settings.dsn)
     except psycopg.OperationalError as original:
         fields = conninfo_to_dict(settings.dsn)
-        if settings.mode != "local" or fields.get("host") not in LEGACY_HOSTS or (
+        print(f"Configured PostgreSQL endpoint: {connection_error(original)}.")
+        if settings.mode != "local" or (
             fields.get("dbname"), fields.get("user")
         ) != (DATABASE_NAME, DATABASE_USER):
             raise
 
         # Use the shared Docker network for the known production database.
         # Its IP can change when the PostgreSQL container is recreated.
-        hosts = [PRODUCTION_DATABASE_HOST, os.getenv("IMMOWBOT_DATABASE_CONTAINER_ADDRESS")]
+        address = os.getenv("IMMOWBOT_DATABASE_CONTAINER_ADDRESS")
+        current_host = fields.get("host")
+        if current_host not in LEGACY_HOSTS and not address:
+            raise
+
+        if address:
+            address = str(ipaddress.IPv4Address(address))
+        hosts = [PRODUCTION_DATABASE_HOST, address]
         for host in hosts:
             if not host or host == fields.get("host"):
                 continue
