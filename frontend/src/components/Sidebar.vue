@@ -172,11 +172,6 @@ watch(searchOptsOpen, v => localStorage.setItem('sidebar-section-search-opts', v
 const theme = ref(localStorage.getItem('theme') || 'default')
 const density = ref(localStorage.getItem('density') || 'spacious')
 
-async function logout() {
-  await api.logout().catch(() => {})
-  window.location.reload()
-}
-
 function toggleTheme() {
   theme.value = theme.value === 'vlaams' ? 'default' : 'vlaams'
   localStorage.setItem('theme', theme.value)
@@ -314,7 +309,6 @@ function toggleTheme() {
         </button>
         <span v-if="appVersion" class="sidebar-version-over">v{{ appVersion }}</span>
       </div>
-      <button class="sidebar-logout-btn" type="button" title="Sign out" @click="logout">↪</button>
 
     </div>
     </div>

@@ -45,3 +45,34 @@ test('Buy and Rent use separate settings and only run after save succeeds', asyn
   await expect(page.getByText('Rent search accepted. Waiting for the first progress update…')).toBeVisible()
   expect(calls).toEqual([['buy', 'save', 350000], ['buy', 'save', 350000], ['buy', 'run'], ['rent', 'save', 1300], ['rent', 'run']])
 })
+
+test('mobile Rent header logs out and returns to sign in', async ({ page }) => {
+  let signedIn = true
+  let logoutAttempts = 0
+
+  await page.route('**/api/**', route => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === '/api/runs/stream') return route.abort()
+    if (pathname === '/api/auth/me') {
+      return signedIn
+        ? route.fulfill({ json: { username: 'test' } })
+        : route.fulfill({ status: 401, json: { detail: 'Authentication required' } })
+    }
+    if (pathname === '/api/config') return route.fulfill({ json: { postcodes: ['2000'], portals: ['immoweb'], max_price: 1500 } })
+    if (pathname === '/api/auth/logout') {
+      expect(route.request().method()).toBe('POST')
+      if (++logoutAttempts === 1) return route.fulfill({ status: 503, json: {} })
+      signedIn = false
+      return route.fulfill({ json: { ok: true } })
+    }
+    return route.fulfill({ json: [] })
+  })
+
+  await page.goto('/rent')
+  const logout = page.getByRole('button', { name: 'Log out', exact: true })
+  await logout.click()
+  await expect(page.getByText('Could not log out. Try again.')).toBeVisible()
+  await logout.click()
+  await expect(page).toHaveURL(/\/home$/)
+  await expect(page.getByRole('textbox', { name: 'Username' })).toBeVisible()
+})

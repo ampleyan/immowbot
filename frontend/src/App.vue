@@ -33,6 +33,8 @@ const username = ref('')
 const checkingAuth = ref(true)
 const newPropertyCount = ref(0)
 const appVersion = ref('')
+const loggingOut = ref(false)
+const logoutError = ref('')
 
 async function loadNewPropertyCount() {
   try {
@@ -81,6 +83,18 @@ async function markAuthenticated() {
   api.health().then(h => { appVersion.value = h.version || '' }).catch(() => {})
 }
 
+async function logout() {
+  loggingOut.value = true
+  logoutError.value = ''
+  try {
+    await api.logout()
+    window.location.replace('/home')
+  } catch {
+    logoutError.value = 'Could not log out. Try again.'
+    loggingOut.value = false
+  }
+}
+
 watch(collectionState, (state, prev) => {
   if (prev.alive && !state.alive) loadNewPropertyCount()
 })
@@ -124,8 +138,10 @@ onUnmounted(() => {
           <nav class="workspace-utilities" aria-label="App tools">
             <RouterLink class="workspace-utility-link" to="/manage" :aria-current="tab === 'manage' ? 'page' : undefined">Manage</RouterLink>
             <button type="button" class="workspace-utility-link" @click="showHelp = true">Help</button>
+            <button type="button" class="workspace-utility-link workspace-logout" :disabled="loggingOut" @click="logout">{{ loggingOut ? 'Logging out…' : 'Log out' }}</button>
           </nav>
         </div>
+        <p v-if="logoutError" class="workspace-run-status" role="alert">{{ logoutError }}</p>
         <nav v-if="isRent" class="workspace-tabs" aria-label="Rent workspace">
           <RouterLink to="/rent" :aria-current="tab === 'rent' ? 'page' : undefined">Rent listings</RouterLink>
           <RouterLink to="/rent-pipeline" :aria-current="tab === 'rent-pipeline' ? 'page' : undefined">Rent pipeline</RouterLink>

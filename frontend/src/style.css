@@ -1394,20 +1394,6 @@ html.theme-vlaams .search-input:focus { border-color: #F5C400; box-shadow: 0 0 0
 @keyframes pulse-border { 0%, 100% { border-color: #6EE7B7; } 50% { border-color: #10B981; } }
 
 
-/* ── Sidebar logout button ── */
-.sidebar-logout-btn {
-  background: transparent;
-  border: none;
-  color: rgba(255,255,255,0.35);
-  font-size: 0.9rem;
-  padding: 0.1rem 0.15rem;
-  cursor: pointer;
-  transition: color 0.15s;
-  line-height: 1;
-  border-radius: 4px;
-}
-.sidebar-logout-btn:hover { color: rgba(255,255,255,0.8); }
-
 /* ── Run section ── */
 .sidebar-run-section { padding-top: 0.5rem; }
 
@@ -1917,6 +1903,8 @@ html.theme-vlaams .settings-status.is-error, html.theme-vlaams .settings-error {
 .workspace-header-row { justify-content:space-between; padding:.45rem 1rem; }
 .workspace-switcher { gap:.45rem; }
 .workspace-link,.workspace-utility-link,.workspace-tabs a,.workspace-tabs button { display:inline-flex; align-items:center; justify-content:center; min-height:40px; padding:.35rem .75rem; border:0; border-radius:6px; background:transparent; color:inherit; font:inherit; font-weight:600; text-decoration:none; cursor:pointer; }
+.workspace-logout { border:1px solid currentColor; white-space:nowrap; }
+.workspace-logout:disabled { opacity:.65; cursor:wait; }
 .workspace-link { min-width:62px; background:#FFF1F8; }
 .workspace-link.is-selected { color:#fff; background:#7A1745; }
 .workspace-tabs { padding:.15rem 1rem; border-top:1px solid #F1DFE8; }
