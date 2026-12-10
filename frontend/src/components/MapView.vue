@@ -6,6 +6,18 @@ import { scoreBand, scoreColor } from '../views/scorePresentation.js'
 const mapHeight = ref(parseInt(localStorage.getItem('map-height') || '480'))
 const mapWrap = ref(null)
 
+// Marker style: 'pill' (price only) or 'card' (photo, price, facts, score). Cards only draw when few listings are in view.
+const CARD_LIMIT = 12
+const CARD_CELL_PX = 150 // cards are wider than pills, so group more aggressively to avoid overlap
+const markerStyle = ref(localStorage.getItem('map-marker-style') === 'card' ? 'card' : 'pill')
+const cardsCapped = ref(false)
+let cardsActive = false
+function setMarkerStyle(style) {
+  markerStyle.value = style
+  localStorage.setItem('map-marker-style', style)
+  drawMarkers()
+}
+
 function startResize(e) {
   e.preventDefault()
   const startY = e.clientY
@@ -111,6 +123,18 @@ function pillHtml(listing, focused) {
   return `<div class="map-pill${focused ? ' map-pill-focused' : ''}" style="--accent:${color}">${liked}${escapeHtml(priceLabel(listing))}</div>`
 }
 
+function cardHtml(listing, focused) {
+  const color = scoreColor(listing._score)
+  const photo = imageUrls(listing)[0]
+  const score = listing._score == null ? '—' : Math.round(listing._score)
+  const facts = [listing.bedrooms ? `${listing.bedrooms} bd` : '', listing.surface ? `${Math.round(listing.surface)} m²` : ''].filter(Boolean).join(' · ')
+  const price = listing.price ? `€${Math.round(listing.price).toLocaleString('nl-BE')}${listing.transaction_type === 'rent' ? '/mo' : ''}` : '—'
+  const image = photo
+    ? `<img src="${escapeHtml(photo)}" alt="" referrerpolicy="no-referrer" loading="lazy">`
+    : '<span class="map-card-nophoto" aria-hidden="true">🏠</span>'
+  return `<div class="map-card${focused ? ' map-card-focused' : ''}" style="--accent:${color}"><div class="map-card-photo">${image}<span class="map-card-score">${score}</span></div><div class="map-card-body"><strong>${escapeHtml(price)}</strong>${facts ? `<span>${escapeHtml(facts)}</span>` : ''}</div></div>`
+}
+
 function houseHtml(listing) {
   const accessibleLabel = listing._score == null ? 'Not scored' : `Score ${Math.round(listing._score)} out of 100, ${qualityLabel(listing)}`
   return `<div class="map-house-marker" style="--accent:${scoreColor(listing._score)}" aria-label="${escapeHtml(`${formatListingAddress(listing)}. ${accessibleLabel}`)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></div>`
@@ -140,11 +164,12 @@ function bindPopup(marker, listing) {
 function singleMarker(listing) {
   const dimmed = !!props.focusUrl && listing.url !== props.focusUrl
   const focused = !!props.focusUrl && !dimmed
-  const size = dimmed ? [30, 30] : [64, 26]
+  const asCard = cardsActive && !dimmed
+  const size = dimmed ? [30, 30] : asCard ? [148, 112] : [64, 26]
   const marker = L.marker([Number(listing.latitude), Number(listing.longitude)], {
     icon: L.divIcon({
       className: `map-card-marker${dimmed ? ' map-card-marker-mini' : ''}`,
-      html: dimmed ? houseHtml(listing) : pillHtml(listing, focused),
+      html: dimmed ? houseHtml(listing) : asCard ? cardHtml(listing, focused) : pillHtml(listing, focused),
       iconSize: size,
       iconAnchor: [size[0] / 2, size[1] / 2],
     }),
@@ -190,12 +215,17 @@ function drawMarkers() {
   if (!map || !markerLayer) return
   markerLayer.clearLayers()
   const zoom = map.getZoom()
+  const inView = map.getBounds()
+  const inViewCount = visibleListings.filter(l => inView.contains([Number(l.latitude), Number(l.longitude)])).length
+  cardsActive = markerStyle.value === 'card' && inViewCount > 0 && inViewCount <= CARD_LIMIT
+  cardsCapped.value = markerStyle.value === 'card' && !cardsActive && inViewCount > CARD_LIMIT
   const cells = new Map()
   let focused = null
   for (const listing of visibleListings) {
     if (props.focusUrl && listing.url === props.focusUrl) { focused = listing; continue }
     const point = map.project([Number(listing.latitude), Number(listing.longitude)], zoom)
-    const key = `${Math.floor(point.x / CLUSTER_CELL_PX)}:${Math.floor(point.y / CLUSTER_CELL_PX)}`
+    const cell = cardsActive ? CARD_CELL_PX : CLUSTER_CELL_PX
+    const key = `${Math.floor(point.x / cell)}:${Math.floor(point.y / cell)}`
     if (!cells.has(key)) cells.set(key, [])
     cells.get(key).push(listing)
   }
@@ -220,7 +250,7 @@ function renderMarkers() {
   visibleListings = markers
   const bounds = markers.map(listing => [Number(listing.latitude), Number(listing.longitude)])
   if (!viewportInitialized && bounds.length === 1) map.setView(bounds[0], 13)
-  if (!viewportInitialized && bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 14 })
+  if (!viewportInitialized && bounds.length > 1) map.fitBounds(bounds, { padding: [90, 90], maxZoom: 14 })
   if (bounds.length) viewportInitialized = true
   focusedMarker = null
   drawMarkers()
@@ -246,6 +276,12 @@ onMounted(() => {
   map.setView([50.85, 4.35], 8)
   map.on('moveend zoomend', emitBounds)
   map.on('zoomend', drawMarkers)
+  map.on('moveend', () => {
+    if (markerStyle.value !== 'card' || !visibleListings.length) return
+    const inView = map.getBounds()
+    const count = visibleListings.filter(l => inView.contains([Number(l.latitude), Number(l.longitude)])).length
+    if ((count > 0 && count <= CARD_LIMIT) !== cardsActive) drawMarkers()
+  })
   renderMarkers()
 })
 
@@ -268,6 +304,11 @@ onBeforeUnmount(() => {
       <span><i class="legend-dot look"></i> Worth a look (55–74)</span>
       <span><i class="legend-dot review"></i> Review carefully (below 55)</span>
       <span><i class="legend-dot excluded"></i> Excluded</span>
+    </div>
+    <div class="map-style-toggle" role="group" aria-label="Marker style">
+      <span v-if="cardsCapped" class="map-style-hint">Zoom in to see cards</span>
+      <button type="button" :class="{ active: markerStyle === 'pill' }" :aria-pressed="markerStyle === 'pill'" @click="setMarkerStyle('pill')">Pills</button>
+      <button type="button" :class="{ active: markerStyle === 'card' }" :aria-pressed="markerStyle === 'card'" @click="setMarkerStyle('card')">Cards</button>
     </div>
     <div v-if="!compact" class="map-resize-handle" @mousedown="startResize" title="Drag to resize map"></div>
   </div>

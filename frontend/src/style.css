@@ -2049,3 +2049,20 @@ html.theme-vlaams .home-search-choices a { background:#231f15; border-color:#726
 .card-score-summary span + span { border-left: 0; padding-left: 0; }
 /* Legend sits beside the zoom buttons, not under them */
 .map-legend { left: 3.4rem; max-width: calc(100% - 8rem); }
+
+/* ── Marker style toggle and Card markers ── */
+.map-wrap { position: relative; }
+.map-style-toggle { position: absolute; z-index: 450; right: 0.65rem; top: 0.65rem; display: flex; align-items: center; gap: 0; padding: 2px; border-radius: 8px; background: rgba(255,255,255,0.96); box-shadow: 0 1px 4px rgba(16,24,40,0.2); }
+.map-style-toggle button { border: 0; border-radius: 6px; background: transparent; color: var(--text-2); padding: 0.3rem 0.7rem; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; min-height: 30px; }
+.map-style-toggle button.active { background: var(--burgundy); color: #fff; }
+.map-style-hint { padding: 0 0.6rem; color: var(--text-2); font-size: 0.8rem; }
+.map-card { width: 148px; overflow: hidden; border: 2px solid var(--accent, var(--text-2)); border-radius: 10px; background: #fff; box-shadow: 0 2px 8px rgba(16,24,40,0.35); cursor: pointer; }
+.map-card-focused { box-shadow: 0 0 0 3px var(--accent), 0 4px 12px rgba(16,24,40,0.4); }
+.map-card-photo { position: relative; height: 72px; background: var(--canvas, #f4f4f6); display: flex; align-items: center; justify-content: center; }
+.map-card-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.map-card-nophoto { font-size: 1.5rem; }
+.map-card-score { position: absolute; top: 4px; right: 4px; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 0.8rem; font-weight: 800; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; }
+.map-card-body { display: flex; flex-direction: column; padding: 0.25rem 0.5rem 0.35rem; line-height: 1.25; }
+.map-card-body strong { color: var(--ink); font-size: 0.85rem; }
+.map-card-body span { color: var(--text-2); font-size: 0.8rem; }
+@media (max-width: 720px) { .map-style-hint { display: none; } }
