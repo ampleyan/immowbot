@@ -40,6 +40,10 @@ _Avoid_: Location tab, geographic search
 A listing with usable latitude and longitude. Listings without coordinates remain available in the list but do not receive a marker.
 _Avoid_: Geocoded listing
 
+**Marker style**:
+How a listing's marker looks on the Map view: a **Price pill** (price only, the default) or a **Card** (photo, price, bedrooms, surface and score). The user toggles it from the Map view header.
+_Avoid_: Map card, marker mode
+
 **Marker popup**:
 A compact summary opened by selecting a map marker; it can open the existing listing detail panel.
-_Avoid_: Map card, tooltip
+_Avoid_: Tooltip
