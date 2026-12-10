@@ -4,6 +4,7 @@ test.use({ viewport: { width: 390, height: 844 } })
 test('Buy and Rent use separate settings and only run after save succeeds', async ({ page }) => {
   const calls = []
   let rejectBuy = true
+  let savedRent
   const config = { postcodes: ['2000'], max_price: 350000, portals: ['immoweb'], property_types: ['apartment'], epc_labels: ['B'] }
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url())
@@ -14,6 +15,7 @@ test('Buy and Rent use separate settings and only run after save succeeds', asyn
     if (url.pathname === '/api/config') {
       if (method === 'PUT') {
         calls.push([rent ? 'rent' : 'buy', 'save', route.request().postDataJSON().max_price])
+        if (rent) savedRent = route.request().postDataJSON()
         if (!rent && rejectBuy) return route.fulfill({ status: 400, json: { detail: 'Check the buy budget.' } })
         return route.fulfill({ json: { ...config, ...route.request().postDataJSON() } })
       }
@@ -39,10 +41,17 @@ test('Buy and Rent use separate settings and only run after save succeeds', asyn
   await page.getByRole('navigation', { name: 'Home and workspaces' }).getByRole('link', { name: 'Rent', exact: true }).click()
   await page.getByRole('link', { name: 'Rent search settings' }).click()
   const rent = page.getByRole('dialog', { name: 'Rent search settings' })
+  await rent.getByRole('spinbutton', { name: 'Min monthly rent (€)' }).fill('750')
   await rent.getByRole('spinbutton', { name: 'Max monthly rent (€)' }).fill('1300')
+  await rent.getByRole('spinbutton', { name: 'Max living area (m²)' }).fill('90')
+  await rent.getByRole('checkbox', { name: 'Studios', exact: true }).check()
+  await rent.getByText('Energy rating and search depth').click()
+  await rent.getByRole('checkbox', { name: 'B', exact: true }).check()
+  await rent.getByRole('spinbutton', { name: 'Pages per source search' }).fill('3')
   await rent.getByRole('button', { name: 'Save and run Rent search' }).click()
   await expect(rent).toBeHidden()
   await expect(page.getByText('Rent search accepted. Waiting for the first progress update…')).toBeVisible()
+  expect(savedRent).toMatchObject({ min_price: 750, max_price: 1300, max_surface_area: 90, property_types: ['apartment', 'studio'], epc_labels: ['B'], max_pages: 3 })
   expect(calls).toEqual([['buy', 'save', 350000], ['buy', 'save', 350000], ['buy', 'run'], ['rent', 'save', 1300], ['rent', 'run']])
 })
 
@@ -109,4 +118,40 @@ test('mobile admin can create a regular user from Manage', async ({ page }) => {
   await page.reload()
   await expect(page.getByRole('tab', { name: 'Duplicates' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Users', exact: true })).toHaveCount(0)
+})
+
+test('Rent shows queued and running progress even when event streaming is unavailable', async ({ page }) => {
+  let phase = 'idle'
+  const snapshot = () => ({
+    transaction: 'rent',
+    alive: phase === 'scraping',
+    queued: phase === 'queued',
+    phase,
+    ...(phase === 'idle' ? {} : { started_at: 1700000000 }),
+    ...(phase === 'queued' ? { queue_position: 2 } : {}),
+    ...(phase === 'scraping' ? { portal: 'zimmo', portal_index: 2, portal_total: 5, checked: 12, saved: 4 } : {}),
+  })
+  await page.route('**/api/**', route => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === '/api/runs/stream') return route.abort()
+    if (pathname === '/api/auth/me') return route.fulfill({ json: { username: 'test' } })
+    if (pathname === '/api/config') {
+      return route.fulfill({ json: { postcodes: ['2000'], portals: ['zimmo'], max_price: 1500 } })
+    }
+    if (pathname === '/api/runs/progress') return route.fulfill({ json: snapshot() })
+    if (pathname === '/api/runs' && route.request().method() === 'POST') {
+      phase = 'queued'
+      return route.fulfill({ json: { started_at: 1700000000, progress: snapshot() } })
+    }
+    return route.fulfill({ json: [] })
+  })
+
+  await page.goto('/rent')
+  await page.getByRole('button', { name: 'Start Rent search' }).click()
+  await expect(page.getByText('Position 2 in queue')).toBeVisible()
+  phase = 'scraping'
+  await expect(page.getByText('12 checked')).toBeVisible()
+  await expect(page.getByText('4 saved')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Portal 2 of 5')).toBeVisible()
 })

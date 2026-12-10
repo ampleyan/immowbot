@@ -533,7 +533,9 @@ def update_config(request: Request, body: dict, transaction: Literal["sale", "re
         current = store.get_search(search_id)["config"]
         merged = {**current, **body}
         try:
-            normalize_search_config(merged)
+            normalized = normalize_search_config(merged)
+            if transaction == "rent" and normalized["max_pages"] > 10:
+                raise ValueError("Rent searches allow up to 10 pages per source")
         except (ValueError, TypeError) as exc:
             raise HTTPException(400, str(exc))
         name = RENT_SEARCH_NAME if transaction == "rent" else SEARCH_NAME
@@ -556,25 +558,34 @@ def get_runs(request: Request, transaction: Literal["sale", "rent"] = "sale"):
         store.close()
 
 
+def _collection_progress(user_id, transaction):
+    snapshot = _collections.snapshot(user_id, transaction)
+    if snapshot is None:
+        snapshot = {"alive": False, "queued": False, "phase": "idle", "transaction": transaction}
+    translation = _translation_state(user_id, snapshot.pop("translation", None))
+    if translation["translating"] and snapshot["alive"]:
+        snapshot["phase"] = "translation"
+    elif not snapshot["alive"] and not snapshot["queued"] and snapshot.get("status"):
+        snapshot["phase"] = {"ok": "completed", "partial": "completed",
+                             "cancelled": "cancelled"}.get(snapshot["status"], "error")
+    started_at = snapshot.get("started_at")
+    if started_at:
+        snapshot["elapsed_seconds"] = max(0, round((snapshot.pop("finished_at") or time.time()) - started_at))
+    return {**snapshot, **translation}
+
+
+@app.get("/api/runs/progress")
+def get_run_progress(request: Request, transaction: Literal["sale", "rent"] = "sale"):
+    return _collection_progress(_require_current_user(request)["id"], transaction)
+
+
 @app.get("/api/runs/stream")
 async def stream_progress(request: Request, transaction: Literal["sale", "rent"] = "sale"):
     user_id = _require_current_user(request)["id"]
 
     async def generator():
         while True:
-            snapshot = _collections.snapshot(user_id, transaction)
-            if snapshot is None:
-                snapshot = {"alive": False, "queued": False, "phase": "idle"}
-            translation = _translation_state(user_id, snapshot.pop("translation", None))
-            if translation["translating"] and snapshot["alive"]:
-                snapshot["phase"] = "translation"
-            elif not snapshot["alive"] and not snapshot["queued"] and snapshot.get("status"):
-                snapshot["phase"] = {"ok": "completed", "partial": "completed",
-                                     "cancelled": "cancelled"}.get(snapshot["status"], "error")
-            started_at = snapshot.get("started_at")
-            if started_at:
-                snapshot["elapsed_seconds"] = max(0, round((snapshot.pop("finished_at") or time.time()) - started_at))
-            yield {"data": json.dumps({**snapshot, **translation})}
+            yield {"data": json.dumps(_collection_progress(user_id, transaction))}
             await asyncio.sleep(0.8)
 
     return EventSourceResponse(generator())
@@ -603,7 +614,7 @@ def start_run(request: Request, transaction: Literal["sale", "rent"] = "sale"):
         store.close()
 
     started_at = _queue_search(user_id, search_id, transaction)
-    return {"ok": True, "started_at": started_at}
+    return {"ok": True, "started_at": started_at, "progress": _collection_progress(user_id, transaction)}
 
 
 @app.post("/api/runs/selected")

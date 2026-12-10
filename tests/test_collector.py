@@ -84,6 +84,27 @@ class CollectorTest(PostgresDatabaseTestCase):
         self.assertEqual({listing["source"] for listing in rentals}, set(urls))
         self.assertTrue(all(not listing["_exclusions"] and not listing["_purchase_estimate"] for listing in rentals))
 
+    def test_rental_filters_apply_to_listings_from_portals(self):
+        search_id = self.store.save_search(
+            self.user_id, RENT_SEARCH_NAME, "home",
+            {**DEFAULT_RENT_SEARCH, "portals": ["immoweb"], "property_types": ["studio"],
+             "min_price": 800, "max_price": 1200, "max_surface_area": 60,
+             "min_bedrooms": 1, "epc_labels": ["B"]},
+        )
+        def studio(listing_id, **overrides):
+            return {
+                **_make_raw("immoweb", listing_id, price=1000),
+                "url": f"https://immoweb.be/en/classified/studio/for-rent/antwerp/2000/{listing_id}",
+                "property_type": "studio", "surface_area": 55, "bedrooms": 1,
+                **overrides,
+            }
+
+        matches = [studio("match"), studio("cheap", price=750), studio("large", surface_area=65),
+                   studio("house", property_type="house"), studio("no-epc", epc_score=None),
+                   studio("no-bedrooms", bedrooms=None)]
+        run_id = run_collection(self.store, search_id, FakeScraper({"immoweb": matches}))
+        self.assertEqual([item["source_listing_id"] for item in self.store.listings_for_run(run_id)], ["match"])
+
     def test_one_portal_failure_does_not_stop_others(self):
         class PartialScraper:
             def scrape_website(self, website, **kwargs):

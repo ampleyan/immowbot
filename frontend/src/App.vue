@@ -51,22 +51,48 @@ const rentCollectionState = ref(idleCollection)
 const activeSearches = computed(() => [collectionState.value, rentCollectionState.value]
   .filter(state => state.alive || state.queued))
 const runningSearch = computed(() => activeSearches.value.find(state => state.alive) || idleCollection)
-const progressStreams = []
+let saleStream = null
+let rentProgressTimer = null
+let rentProgressGeneration = 0
+
+function publishRentProgress(progress) {
+  if (typeof progress?.alive !== 'boolean') return
+  const current = rentCollectionState.value
+  if (current.started_at && (progress.started_at && progress.started_at < current.started_at)) return
+  rentCollectionState.value = progress
+}
 
 function closeProgressStreams() {
-  for (const stream of progressStreams.splice(0)) stream.close()
+  saleStream?.close()
+  clearTimeout(rentProgressTimer)
+  rentProgressGeneration++
 }
 
 function connectProgressStreams() {
   closeProgressStreams()
-  for (const [mode, state] of [['sale', collectionState], ['rent', rentCollectionState]]) {
-    state.value = idleCollection
-    const stream = new EventSource(`/api/runs/stream?transaction=${mode}`)
-    stream.onmessage = (event) => {
-      state.value = JSON.parse(event.data)
-    }
-    progressStreams.push(stream)
+  collectionState.value = idleCollection
+  rentCollectionState.value = idleCollection
+  saleStream = new EventSource('/api/runs/stream?transaction=sale')
+  saleStream.onmessage = event => {
+    collectionState.value = JSON.parse(event.data)
   }
+
+  const generation = rentProgressGeneration
+  async function pollRentProgress() {
+    const previous = rentCollectionState.value
+    try {
+      const progress = await api.getRentProgress()
+      if (generation === rentProgressGeneration && rentCollectionState.value === previous) publishRentProgress(progress)
+    } catch {
+      if (generation === rentProgressGeneration && rentCollectionState.value === previous && (previous.alive || previous.queued)) {
+        rentCollectionState.value = { ...previous, reconnecting: true }
+      }
+    }
+    if (generation === rentProgressGeneration) {
+      rentProgressTimer = setTimeout(pollRentProgress, 2500)
+    }
+  }
+  pollRentProgress()
 }
 
 let alertInterval = null
@@ -165,7 +191,7 @@ onUnmounted(() => {
       <main id="main-content" class="tab-content" tabindex="-1">
         <HomeView v-if="tab === 'home'" :collection-state="runningSearch" />
         <Listings v-else-if="tab === 'listings'" :username="username" :collection-state="collectionState" :initial-sort="route.query.sort === 'score' ? 'score' : 'lastUpdated'" :triage-filter="typeof route.query.triage === 'string' ? route.query.triage : 'all'" />
-        <RentSearch v-else-if="tab === 'rent' || tab === 'rent-pipeline'" :username="username" :collection-state="rentCollectionState" :show-pipeline="tab === 'rent-pipeline'" />
+        <RentSearch v-else-if="tab === 'rent' || tab === 'rent-pipeline'" :username="username" :collection-state="rentCollectionState" @progress="publishRentProgress" :show-pipeline="tab === 'rent-pipeline'" />
         <Alerts v-else-if="tab === 'alerts'" />
         <Lists v-else-if="tab === 'lists'" />
         <Pipeline v-else-if="tab === 'pipeline'" />

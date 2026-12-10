@@ -78,6 +78,7 @@ function elapsedLabel(seconds) {
     <div v-if="currentLabel && state.alive" class="scrape-progress-current" :title="currentLabel">
       <span>Now</span> {{ currentLabel }}
     </div>
+    <div v-if="state.reconnecting">Reconnecting to search progress…</div>
     <div v-if="state.error" class="scrape-progress-error">{{ state.error }}</div>
     <button v-if="state.alive || state.queued" class="scrape-progress-cancel" type="button" @click="emit('cancel')">{{ state.queued ? 'Cancel queued search' : 'Stop collection' }}</button>
   </section>

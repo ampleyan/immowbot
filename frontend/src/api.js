@@ -52,6 +52,7 @@ export const api = {
   updateSettings: (data) => req('PUT', '/settings', data),
   testOllama: (data) => req('POST', '/settings/test-ollama', data),
   testDatabase: (data) => req('POST', '/settings/test-database', data),
+  getRentProgress: () => req('GET', '/runs/progress?transaction=rent'),
   getRuns: rental => req('GET', '/runs' + rentalQuery(rental)),
   getRunListings: (id) => req('GET', `/runs/${id}/listings`),
   startRun: rental => req('POST', '/runs' + rentalQuery(rental)),

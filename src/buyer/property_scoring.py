@@ -1,5 +1,7 @@
 from statistics import median
 
+from src.buyer.search_config import matches_rental_type
+
 EPC_FACTOR = {
     "A++": 1.0,
     "A+": 1.0,
@@ -117,8 +119,16 @@ def exclusion_reasons(listing, config):
         return reasons
     if str(listing["postcode"]).strip() not in {str(c).strip() for c in config["postcodes"]}:
         reasons.append(f"postcode {listing['postcode']} not in search")
-    if str(listing["property_type"]).lower() not in config["property_types"]:
+    type_matches = (matches_rental_type(listing["property_type"], config["property_types"]) if rental
+                    else str(listing["property_type"]).lower() in config["property_types"])
+    if not type_matches:
         reasons.append(f"type {listing['property_type']} not wanted")
+    if rental and config.get("min_price") and listing["price"] < config["min_price"]:
+        reasons.append(f"rent €{listing['price']:,.0f} < min €{config['min_price']:,.0f}")
+    if rental and config.get("max_surface_area") is not None:
+        area = listing.get("surface_area")
+        if area is None or area > config["max_surface_area"]:
+            reasons.append(f"living area exceeds {config['max_surface_area']}m² or is missing")
     if config["max_price"] is not None and listing["price"] > config["max_price"]:
         reasons.append(f"price €{listing['price']:,.0f} > max €{config['max_price']:,.0f}")
     if config["min_surface_area"] is not None and (listing.get("surface_area") or 0) < config["min_surface_area"]:

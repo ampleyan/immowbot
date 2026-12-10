@@ -1,5 +1,6 @@
 from src.buyer.property_store import PropertyStore
-from src.buyer.search_config import RENT_SEARCH_NAME
+from src.buyer.property_scoring import _epc_label
+from src.buyer.search_config import RENT_SEARCH_NAME, matches_rental_type
 from urllib.parse import parse_qs, urlsplit
 from src.translator import ASSISTANT_RESPONSE_PATTERNS, PropertyTranslator
 
@@ -37,6 +38,34 @@ def _to_canonical(raw, source, transaction_type="sale"):
         "epc_score": raw.get("epc_score"),
         **extra,
     }
+
+
+def _matches_rental_filters(listing, config):
+    if not matches_rental_type(listing["property_type"], config["property_types"]):
+        return False
+    if listing["postcode"] not in config["postcodes"]:
+        return False
+    grades = config.get("epc_labels", [])
+    grade = _epc_label(str(listing.get("epc_score") or "").strip().upper().removeprefix("BE-"))
+    if grades and grade not in grades:
+        return False
+
+    for field, minimum, maximum in (
+        ("price", "min_price", "max_price"),
+        ("bedrooms", "min_bedrooms", None),
+        ("surface_area", "min_surface_area", "max_surface_area"),
+    ):
+        lower = config.get(minimum) or None
+        upper = config.get(maximum)
+        if lower is None and upper is None:
+            continue
+        try:
+            value = float(listing[field])
+        except (TypeError, ValueError):
+            return False
+        if (lower is not None and value < lower) or (upper is not None and value > upper):
+            return False
+    return True
 
 
 DUTCH_MARKERS = (
@@ -99,6 +128,8 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
     postal_codes = config.get("postcodes", [])
     max_price = config.get("max_price")
     min_surface = config.get("min_surface_area")
+    if transaction == "rent":
+        min_surface = min_surface or None
     epc_labels = config.get("epc_labels")
     scrape_mode = config.get("scrape_mode", "all")
     if scrape_mode == "delta":
@@ -131,6 +162,8 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
                     if transaction == "rent" and not _is_rental_url(portal, raw.get("url") or ""):
                         continue
                     canonical = _to_canonical(raw, source=portal, transaction_type=transaction)
+                    if transaction == "rent" and not _matches_rental_filters(canonical, config):
+                        continue
                     listing_key = (canonical["source"], canonical["source_listing_id"])
                     if listing_key in seen_listing_ids:
                         continue

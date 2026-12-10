@@ -55,6 +55,17 @@ DEFAULT_INVESTMENT_SEARCH = {
 }
 
 
+def matches_rental_type(property_type, selected):
+    kind = str(property_type or "").strip().lower().replace("_", " ").replace("-", " ")
+    apartment_types = {"apartment", "appartement", "flat", "studio", "duplex", "penthouse", "ground floor", "loft", "triplex"}
+    house_types = {"house", "huis", "woning", "maison", "villa", "bungalow", "town house",
+                   "mansion", "mixed use building", "chalet", "country cottage", "manor house",
+                   "farmhouse", "exceptional property"}
+    return (kind in selected
+            or ("apartment" in selected and kind in apartment_types)
+            or ("house" in selected and kind in house_types))
+
+
 def normalize_search_config(data):
     config = dict(data)
     config["postcodes"] = list(dict.fromkeys(str(v).strip() for v in data.get("postcodes", [])))
@@ -67,7 +78,7 @@ def normalize_search_config(data):
     config["include_under_option"] = data.get("include_under_option", True) is not False
     config["scrape_mode"] = str(data.get("scrape_mode", "all")).strip().lower()
     config["score_weights"] = {key: int(value) for key, value in dict(data.get("score_weights", DEFAULT_SCORE_WEIGHTS)).items()}
-    for key in ("min_price", "max_price", "min_surface_area", "min_bedrooms", "min_construction_year", "max_construction_year", "max_pages", "starting_capital", "emergency_reserve", "monthly_net_income", "monthly_debt_payments", "loan_term_years", "bank_costs"):
+    for key in ("min_price", "max_price", "min_surface_area", "max_surface_area", "min_bedrooms", "min_construction_year", "max_construction_year", "max_pages", "starting_capital", "emergency_reserve", "monthly_net_income", "monthly_debt_payments", "loan_term_years", "bank_costs"):
         value = data.get(key)
         config[key] = None if value in (None, "") else int(value)
     for key in ("interest_rate", "debt_service_ratio", "loan_to_value", "registration_tax_rate", "vat_rate", "notary_rate", "mortgage_rate"):
@@ -91,11 +102,13 @@ def normalize_search_config(data):
         raise ValueError("score_weights must contain the five score parameters and total 100")
     if config["max_pages"] is None or config["max_pages"] < 1:
         raise ValueError("max_pages must be at least 1")
-    for key in ("min_price", "max_price", "min_surface_area", "min_bedrooms", "min_construction_year", "max_construction_year"):
+    for key in ("min_price", "max_price", "min_surface_area", "max_surface_area", "min_bedrooms", "min_construction_year", "max_construction_year"):
         if config[key] is not None and config[key] < 0:
             raise ValueError(f"{key} cannot be negative")
     if config["min_price"] is not None and config["max_price"] is not None and config["min_price"] > config["max_price"]:
         raise ValueError("min_price cannot exceed max_price")
+    if config["min_surface_area"] is not None and config["max_surface_area"] is not None and config["min_surface_area"] > config["max_surface_area"]:
+        raise ValueError("Minimum living area cannot exceed maximum living area")
     if config["min_construction_year"] is not None and config["max_construction_year"] is not None and config["min_construction_year"] > config["max_construction_year"]:
         raise ValueError("min_construction_year cannot exceed max_construction_year")
     return config
