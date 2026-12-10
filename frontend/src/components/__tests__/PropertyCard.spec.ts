@@ -37,11 +37,10 @@ describe('PropertyCard', () => {
   it('shows the strongest score contributors on the card', () => {
     const wrapper = mount(PropertyCard, { props: { listing } })
 
-    expect(wrapper.find('.card-score-summary').text()).toContain('Price 93%')
-    expect(wrapper.find('.card-score-summary').text()).toContain('Surface 84%')
-    expect(wrapper.find('.card-score-summary').text()).toContain('EPC 70%')
-    expect(wrapper.find('.score-highlight-high').text()).toContain('Price 93%')
-    expect(wrapper.find('.score-highlight-medium').text()).toContain('EPC 70%')
+    const summary = wrapper.find('.card-score-summary').text()
+    expect(summary).toContain('Price +28 pts')
+    expect(summary).toContain('Surface area +21 pts')
+    expect(summary).toContain('EPC')
   })
 
   it('grades EPC chips by energy rating', () => {

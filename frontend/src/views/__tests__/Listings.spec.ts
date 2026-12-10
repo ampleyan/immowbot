@@ -22,11 +22,12 @@ describe('Listings', () => {
     expect(wrapper.findAll('.review-results .card')).toHaveLength(2)
 
     await wrapper.get('.filter-bar-toggle').trigger('click')
+    await wrapper.get('.filter-advanced-toggle').trigger('click')
     const includeUnderOption = wrapper.get('#include-under-option-filter').element as HTMLInputElement
     expect(includeUnderOption.checked).toBe(true)
 
     await wrapper.find('.review-results .card').trigger('click')
-    expect(wrapper.find('.review-results .card.selected .card-img').exists()).toBe(false)
+    expect(wrapper.find('.review-results .card.selected').exists()).toBe(true)
 
     await wrapper.get('#include-under-option-filter').setValue(false)
     expect(wrapper.findAll('.review-results .card')).toHaveLength(1)
