@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { formatListingAddress, formatListingDate, isNewToCheck, listingAge, potentialBenefits } from '../views/listingUtils.js'
-import { formatScorePoints, scoreBand, scoreCardClass, scoreComponentRows } from '../views/scorePresentation.js'
+import { formatScorePoints, scoreBand, scoreCardClass, scoreColor, scoreComponentRows } from '../views/scorePresentation.js'
 import { api } from '../api.js'
 
 const props = defineProps(['listing', 'isSaving', 'isChecked', 'showSelect', 'selected'])
@@ -138,6 +138,27 @@ function scoreHighlights(listing) {
     .map(component => ({ ...component, value: formatScorePoints(component.points) }))
 }
 
+// Why this score: the three biggest positive and two biggest negative contributors.
+function scoreBreakdown(listing) {
+  if (listing._score === null || listing._score === undefined || !listing._components) return { up: [], down: [] }
+  const rows = scoreComponentRows(listing).filter(c => c.points !== 0).map(c => ({ ...c, value: formatScorePoints(c.points) }))
+  return {
+    up: rows.filter(c => c.points > 0).sort((a, b) => b.points - a.points).slice(0, 3),
+    down: rows.filter(c => c.points < 0).sort((a, b) => a.points - b.points).slice(0, 2),
+  }
+}
+
+const scoreOpen = ref(false)
+function toggleScore(event) {
+  event.stopPropagation()
+  scoreOpen.value = !scoreOpen.value
+}
+
+function ringStyle(score) {
+  const pct = Math.max(0, Math.min(100, Math.round(Number(score) || 0)))
+  return { '--ring-pct': `${pct}%`, '--ring-color': scoreColor(score) }
+}
+
 function descriptionSnippet(listing) {
   const raw = listing.description_english || listing.description || ''
   const readable = String(raw)
@@ -215,7 +236,18 @@ function followUpAlert(l) {
           </template>
         </template>
         <div v-else class="card-img-placeholder">🏠</div>
-        <div :class="['card-score-overlay', scoreClass(listing._score)]" :aria-label="listing._score == null ? 'Score unavailable' : `Score ${scoreLabel(listing._score)} out of 100, ${scoreBand(listing._score)?.label}`">{{ scoreLabel(listing._score) }}</div>
+        <button
+          type="button"
+          class="card-score-overlay"
+          :style="ringStyle(listing._score)"
+          :aria-expanded="scoreOpen"
+          :aria-label="listing._score == null ? 'Score unavailable' : `Score ${scoreLabel(listing._score)} out of 100, ${scoreBand(listing._score)?.label}. Show why`"
+          @click="toggleScore"
+          @keydown.stop
+        >
+          <span class="card-score-number">{{ scoreLabel(listing._score) }}</span>
+        </button>
+        <span v-if="scoreBand(listing._score)" :class="['card-score-band', scoreCardClass(listing._score)]">{{ scoreBand(listing._score).shortLabel }}</span>
         <slot name="expanded-map" />
       </div>
 
@@ -233,10 +265,10 @@ function followUpAlert(l) {
           <span v-if="listingAge(listing)" class="card-scraped-at">{{ listingAge(listing).label }} {{ listingAge(listing).days }} {{ listingAge(listing).days === 1 ? 'day' : 'days' }}</span>
           <span v-if="fmtUpdatedAt(listing._last_updated_at)" class="card-scraped-at">{{ fmtUpdatedAt(listing._last_updated_at) }}</span>
         </div>
-        <div v-if="scoreHighlights(listing).length" class="card-score-summary" aria-label="Score highlights">
-            <span v-for="component in scoreHighlights(listing)" :key="component.key" :class="component.points < 0 ? 'score-highlight-negative' : 'score-highlight-positive'">
-            {{ component.label }} {{ component.value }}
-          </span>
+        <div v-if="scoreOpen && (scoreBreakdown(listing).up.length || scoreBreakdown(listing).down.length)" class="card-score-summary" aria-label="Why this score" @click.stop>
+          <strong class="score-why-title">Why {{ scoreLabel(listing._score) }}</strong>
+          <span v-for="component in scoreBreakdown(listing).up" :key="component.key" class="score-highlight-positive">{{ component.label }} {{ component.value }}</span>
+          <span v-for="component in scoreBreakdown(listing).down" :key="component.key" class="score-highlight-negative">{{ component.label }} {{ component.value }}</span>
         </div>
         <div v-if="followUpAlert(listing)" :class="['card-followup-alert', { overdue: followUpAlert(listing).overdue }]">
           {{ followUpAlert(listing).overdue ? '⚠' : '🔔' }} {{ followUpAlert(listing).label }}

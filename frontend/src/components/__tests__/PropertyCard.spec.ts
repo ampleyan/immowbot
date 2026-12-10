@@ -34,13 +34,19 @@ describe('PropertyCard', () => {
     expect(wrapper.find('.card-desc').text()).not.toContain('<strong>')
   })
 
-  it('shows the strongest score contributors on the card', () => {
+  it('shows the score ring and band, and explains the score on demand', async () => {
     const wrapper = mount(PropertyCard, { props: { listing } })
 
-    const summary = wrapper.find('.card-score-summary').text()
+    expect(wrapper.find('.card-score-band').exists()).toBe(true)
+    expect(wrapper.find('.card-score-summary').exists()).toBe(false)
+
+    await wrapper.get('.card-score-overlay').trigger('click')
+    const summary = wrapper.get('.card-score-summary').text()
     expect(summary).toContain('Price +28 pts')
     expect(summary).toContain('Surface area +21 pts')
-    expect(summary).toContain('EPC')
+
+    await wrapper.get('.card-score-overlay').trigger('click')
+    expect(wrapper.find('.card-score-summary').exists()).toBe(false)
   })
 
   it('grades EPC chips by energy rating', () => {

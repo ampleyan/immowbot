@@ -149,7 +149,8 @@ test('iPhone detail keeps score, dates, controls, and full description accessibl
 })
 
 test('map uses the same score bands and labels as listings and detail', async ({ page }) => {
-  await openApp(page, { width: 1280, height: 900 })
+  // Tall viewport so the map is on screen without scrolling; the first marker click after a scroll is swallowed.
+  await openApp(page, { width: 1280, height: 1700 })
   await page.route('https://*.tile.openstreetmap.org/**', route => route.abort())
   await page.getByRole('button', { name: /Map view/ }).click()
   await expect(page.locator('.leaflet-marker-icon')).toHaveCount(2)
