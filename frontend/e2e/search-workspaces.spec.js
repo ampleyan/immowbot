@@ -76,3 +76,37 @@ test('mobile Rent header logs out and returns to sign in', async ({ page }) => {
   await expect(page).toHaveURL(/\/home$/)
   await expect(page.getByRole('textbox', { name: 'Username' })).toBeVisible()
 })
+
+test('mobile admin can create a regular user from Manage', async ({ page }) => {
+  let isAdmin = true
+  const users = [{ id: 1, username: 'admin', is_admin: true }]
+  await page.route('**/api/**', route => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === '/api/runs/stream') return route.abort()
+    if (pathname === '/api/auth/me') {
+      return route.fulfill({ json: { username: isAdmin ? 'admin' : 'regular', is_admin: isAdmin } })
+    }
+    if (pathname === '/api/users') {
+      if (route.request().method() === 'GET') return route.fulfill({ json: users })
+      expect(route.request().postDataJSON()).toEqual({ username: 'regular', password: 'initial-password' })
+      const user = { id: 2, username: 'regular', is_admin: false }
+      users.push(user)
+      return route.fulfill({ json: user })
+    }
+    return route.fulfill({ json: [] })
+  })
+
+  await page.goto('/manage')
+  await page.getByRole('tab', { name: 'Users', exact: true }).click()
+  await page.getByLabel('Username', { exact: true }).fill('regular')
+  await page.getByLabel('Initial password').fill('initial-password')
+  await page.getByRole('button', { name: 'Create user' }).click()
+  await expect(page.getByText('Account created for regular. They can now sign in.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Existing accounts' }).getByText('regular')).toBeVisible()
+  await expect(page.getByLabel('Initial password')).toHaveValue('')
+
+  isAdmin = false
+  await page.reload()
+  await expect(page.getByRole('tab', { name: 'Duplicates' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Users', exact: true })).toHaveCount(0)
+})

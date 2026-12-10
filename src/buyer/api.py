@@ -435,8 +435,10 @@ def create_user(request: Request, body: dict):
     username = str(body.get("username") or "").strip()
     password = str(body.get("password") or "")
     is_admin = bool(body.get("is_admin", False))
-    if not username or not password:
-        raise HTTPException(400, "username and password required")
+    if len(username) < 3 or any(char.isspace() for char in username):
+        raise HTTPException(400, "Username must be at least 3 characters with no spaces")
+    if len(password) < 8:
+        raise HTTPException(400, "Password must be at least 8 characters")
     store = get_store()
     try:
         try:

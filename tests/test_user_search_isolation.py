@@ -75,6 +75,27 @@ class UserResultsTest(PostgresDatabaseTestCase):
         self.assertEqual(api.get_note(alice, *key)["note"], "Alice's private note")
         self.assertEqual(len(api.get_list_items(alice, alice_list)), 1)
 
+    def test_only_admin_can_create_accounts_and_new_user_starts_empty(self):
+        self.store.create_user("test-admin", "login-password", is_admin=True)
+        admin = self.request_for("test-admin")
+        credentials = {"username": "new-user", "password": "initial-password"}
+        with self.assertRaises(HTTPException) as denied:
+            api.create_user(self.alice_request, credentials)
+        self.assertEqual(denied.exception.status_code, 403)
+        with self.assertRaises(HTTPException) as invalid:
+            api.create_user(admin, {**credentials, "password": "short"})
+        self.assertEqual(invalid.exception.status_code, 400)
+        user = api.create_user(admin, credentials)
+        self.assertFalse(user["is_admin"])
+        self.assertEqual(self.store.authenticate_user(**credentials)["id"], user["id"])
+        with self.assertRaises(HTTPException) as duplicate:
+            api.create_user(admin, credentials)
+        self.assertEqual(duplicate.exception.status_code, 409)
+        self.assertNotIn("password_hash", api.list_users(admin)[-1])
+        new_user = self.request_for(credentials["username"])
+        self.assertEqual(api.get_listings(new_user), [])
+        self.assertEqual(api.get_listings(new_user, "rent"), [])
+
 
 class SearchQueueTest(unittest.TestCase):
     def test_runs_one_search_at_a_time_and_keeps_cancellation_private(self):

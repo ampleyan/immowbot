@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import Duplicates from './Duplicates.vue'
 import Settings from './Settings.vue'
+import Users from './Users.vue'
 
 const props = defineProps({
   collectionState: { type: Object, required: true },
@@ -36,8 +37,18 @@ watch(() => [props.initialSection, props.isAdmin], ([initialSection, isAdmin]) =
         :aria-selected="section === 'settings'"
         @click="section = 'settings'"
       >Settings</button>
+      <button
+        v-if="isAdmin"
+        class="status-option"
+        :class="{ active: section === 'users' }"
+        type="button"
+        role="tab"
+        :aria-selected="section === 'users'"
+        @click="section = 'users'"
+      >Users</button>
     </div>
     <Duplicates v-if="section === 'tools'" :collection-state="collectionState" />
+    <Users v-else-if="isAdmin && section === 'users'" />
     <Settings v-else-if="isAdmin" />
   </div>
 </template>
