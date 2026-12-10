@@ -45,13 +45,28 @@ class ScraperManager:
                       min_surface: Optional[int] = None, epc_scores: Optional[List[str]] = None,
                       postal_codes: Optional[List[str]] = None, max_pages: int = 5,
                       search_url: Optional[str] = None, on_listing=None, on_checked=None,
-                      should_cancel=None) -> List[Dict]:
+                      should_cancel=None, transaction_type="sale") -> List[Dict]:
         """Scrape a specific website with filters."""
         scraper = self.get_scraper(website)
         scraper.allowed_postcodes = postal_codes
         
         print(f"\n🌐 Starting {website.title()} scraper...")
         
+        if transaction_type == "rent":
+            filters = dict(max_price=max_price, min_surface=min_surface, epc_scores=epc_scores,
+                           postal_codes=postal_codes, transaction_type="rent")
+            if website == "realo":
+                results = []
+                for category in ("appartement", "huis"):
+                    if should_cancel and should_cancel():
+                        break
+                    results.extend(scraper.scrape_from_url(
+                        scraper._build_search_url(**filters, rental_category=category),
+                        max_pages, on_listing=on_listing, on_checked=on_checked, should_cancel=should_cancel,
+                    ))
+                return results
+            search_url = scraper._build_search_url(**filters)
+
         if search_url:
             return scraper.scrape_from_url(
                 search_url,

@@ -1,4 +1,6 @@
 from src.buyer.property_store import PropertyStore
+from src.buyer.search_config import RENT_SEARCH_NAME
+from urllib.parse import parse_qs, urlsplit
 from src.translator import ASSISTANT_RESPONSE_PATTERNS, PropertyTranslator
 from src.buyer.duplicate_detection import duplicate_groups
 
@@ -8,6 +10,14 @@ _CANONICAL_FIELDS = frozenset((
     "source", "source_listing_id", "url", "transaction_type",
     "price", "postcode", "property_type", "surface_area", "bedrooms", "epc_score",
 ))
+
+
+def _is_rental_url(source, url):
+    parts = urlsplit(url)
+    if source == "realo":
+        return parse_qs(parts.query).get("l", [""])[0].isdigit()
+    segments = parts.path.lower().split("/")
+    return any(segment in {"for-rent", "te-huur", "a-louer", "à-louer"} for segment in segments)
 
 
 def _to_canonical(raw, source, transaction_type="sale"):
@@ -113,6 +123,7 @@ def _translate_scraped(store, scraped, on_progress=None):
 def run_collection(store, search_id, scraper_manager, on_progress=None, should_cancel=None, batch_size=5, on_translate_progress=None):
     search = store.get_search(search_id)
     config = search["config"]
+    transaction = "rent" if search.get("name") == RENT_SEARCH_NAME else "sale"
     run_id = store.start_run(search_id)
 
     portals = config.get("portals", [])
@@ -149,7 +160,9 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
             nonlocal pending, saved_for_portal, saved_total, failed_total
             for raw in pending:
                 try:
-                    canonical = _to_canonical(raw, source=portal)
+                    if transaction == "rent" and not _is_rental_url(portal, raw.get("url") or ""):
+                        continue
+                    canonical = _to_canonical(raw, source=portal, transaction_type=transaction)
                     listing_key = (canonical["source"], canonical["source_listing_id"])
                     if listing_key in seen_listing_ids:
                         continue
@@ -199,6 +212,7 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
             except (AttributeError, ValueError):
                 pass
 
+            rental_options = {"transaction_type": "rent"} if transaction == "rent" else {}
             raw_listings = scraper_manager.scrape_website(
                 website=portal,
                 max_price=max_price,
@@ -209,6 +223,7 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
                 on_listing=on_listing,
                 on_checked=on_checked,
                 should_cancel=should_cancel,
+                **rental_options,
             )
             if not streamed:
                 for raw in raw_listings:
@@ -245,7 +260,8 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
     else:
         if config.get("translate_to_english", True):
             _translate_scraped(store, scraped_this_run, on_progress=on_translate_progress)
-        _merge_high_confidence_duplicates(store)
+        if transaction == "sale":
+            _merge_high_confidence_duplicates(store)
         store.finish_run(run_id, "ok" if overall_ok else "partial")
     return run_id
 
@@ -253,6 +269,7 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
 def run_selected_collection(store, search_id, scraper_manager, selections, on_progress=None, should_cancel=None, on_translate_progress=None):
     search = store.get_search(search_id)
     config = search["config"]
+    transaction = "rent" if search.get("name") == RENT_SEARCH_NAME else "sale"
     run_id = store.start_run(search_id)
     grouped = {}
     for selection in selections:
@@ -271,7 +288,7 @@ def run_selected_collection(store, search_id, scraper_manager, selections, on_pr
 
         def on_listing(raw, current_source=source):
             nonlocal saved_for_source, saved_total
-            canonical = _to_canonical(raw, source=current_source)
+            canonical = _to_canonical(raw, source=current_source, transaction_type=transaction)
             description = canonical.get("description")
             if description:
                 existing = store.get_listing(canonical["source"], canonical["source_listing_id"])
@@ -319,7 +336,8 @@ def run_selected_collection(store, search_id, scraper_manager, selections, on_pr
             if on_progress:
                 on_progress({"phase": "translation", "checked": checked, "saved": saved_total, "failed": failed_total})
             _translate_scraped(store, scraped_this_run, on_progress=on_translate_progress)
-        _merge_high_confidence_duplicates(store)
+        if transaction == "sale":
+            _merge_high_confidence_duplicates(store)
         store.finish_run(run_id, "ok" if overall_ok else "partial")
     if on_progress:
         on_progress({"phase": "completed" if not cancelled else "cancelled", "checked": checked, "saved": saved_total, "failed": failed_total})

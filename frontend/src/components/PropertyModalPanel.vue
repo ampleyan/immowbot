@@ -70,7 +70,7 @@ function scheduleNoteSave() {
   <div :class="['modal-panel', { 'modal-panel-inline': inline }]">
     <div class="modal-actions-bar">
       <div class="modal-title-block">
-        <div class="modal-title-price">€{{ listing.price?.toLocaleString('nl-BE') }}</div>
+        <div class="modal-title-price">{{ formatListingAddress(listing) }}</div>
         <div class="modal-title-sub">
           {{ listing.postcode }} · {{ listing.source }}
           <span v-if="listing.source_listing_id"> · ID {{ listing.source_listing_id }}</span>

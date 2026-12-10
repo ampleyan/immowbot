@@ -27,7 +27,9 @@ def explain_property(listing, score, components, exclusions, purchase):
         finance_text = f"Purchase estimate shows {finance}."
     else:
         finance_text = "Purchase estimate is unavailable."
-    summary = f"Current score: {round(score or 0)}/100. " + finance_text
+    summary = f"Current score: {round(score or 0)}/100."
+    if listing.get("transaction_type") != "rent":
+        summary += " " + finance_text
     if strengths:
         summary += " Strong match on " + ", ".join(strengths[:3]) + "."
     if weaknesses:

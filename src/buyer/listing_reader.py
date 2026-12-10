@@ -40,10 +40,10 @@ def _postcode_average_price_per_sqm(listings):
     }
 
 
-def read_listing_results(store, user_id, search_id, selected_keys=None):
+def read_listing_results(store, user_id, search_id, selected_keys=None, transaction_type="sale"):
     """Load and enrich full or selected Listing results while preserving each payload."""
     config = store.get_search(search_id)['config']
-    all_listings = store.latest_listings('sale')
+    all_listings = store.latest_listings(transaction_type)
     postcode_averages = _postcode_average_price_per_sqm(all_listings)
     for listing in all_listings:
         listing['_postcode_avg_price_per_sqm'] = postcode_averages.get(listing.get('postcode'))
@@ -84,7 +84,7 @@ def read_listing_results(store, user_id, search_id, selected_keys=None):
         source = listing.get('source', '')
         source_listing_id = str(listing.get('source_listing_id', ''))
         key = (source, source_listing_id)
-        purchase_estimate = calculate_purchase_estimate(listing, config)
+        purchase_estimate = calculate_purchase_estimate(listing, config) if transaction_type == "sale" else {}
         if full_read and (not listing.get('agent_phone') or not listing.get('agent_email')):
             extracted = extract_contact_from_listing(listing)
             if not listing.get('agent_phone') and extracted['phone']:

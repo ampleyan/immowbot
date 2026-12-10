@@ -43,19 +43,20 @@ class ZimmoScraper(BasePropertyScraper):
         return images
     
     def _build_search_url(self, max_price: Optional[int] = None, min_surface: Optional[int] = None,
-                         epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None) -> str:
+                         epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None, transaction_type="sale") -> str:
         """Build Zimmo search URL with filters using their search endpoint."""
         # Use Zimmo's search endpoint format
         base_search_url = "https://www.zimmo.be/nl/zoeken/"
         
+        basic_url = "https://www.zimmo.be/nl/zoek/te-huur" if transaction_type == "rent" else "https://www.zimmo.be/nl/te-koop"
+
         # If no filters provided, use basic search
         if not any([max_price, min_surface, epc_scores, postal_codes]):
-            return "https://www.zimmo.be/nl/te-koop"
+            return basic_url
         
         # For filtered searches, use the provided example format
         # This is a simplified approach - for full implementation, would need to build the JSON filter
         # For now, fallback to basic search with URL parameters as a starting point
-        basic_url = "https://www.zimmo.be/nl/te-koop"
         params = {}
         
         if max_price:
@@ -241,6 +242,7 @@ class ZimmoScraper(BasePropertyScraper):
             ".listing-item a",
             "[class*='Property'] a",
             "a[href*='/te-koop/']",
+            "a[href*='/te-huur/']",
             "a[href*='/property/']",
             "a[href*='/woning/']"
         ]
@@ -920,7 +922,7 @@ class ZimmoScraper(BasePropertyScraper):
             r'/(\d+)/?$',  # ID at end of URL
             r'/property/(\d+)',
             r'/woning/(\d+)',
-            r'/te-koop/[^/]+/(\d+)'
+            r'/(?:te-koop|te-huur)/[^/]+/(\d+)'
         ]
         
         for pattern in id_patterns:

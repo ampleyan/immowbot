@@ -8,9 +8,11 @@ const emit = defineEmits(['remove', 'close', 'updated'])
 const sortBy = ref('score')
 const imageIndexes = ref({})
 
-const rows = [
-  ['Price', l => l.price ? `€${Math.round(l.price).toLocaleString('nl-BE')}` : 'Unknown'],
-  ['Price / m²', l => l.price && l.surface_area ? `€${Math.round(l.price / l.surface_area).toLocaleString('nl-BE')}` : 'Unknown'],
+const rental = computed(() => props.listings.some(listing => listing.transaction_type === 'rent'))
+
+const rows = computed(() => [
+  [rental.value ? 'Monthly rent' : 'Price', l => l.price ? `€${Math.round(l.price).toLocaleString('nl-BE')}` : 'Unknown'],
+  [rental.value ? 'Monthly rent / m²' : 'Price / m²', l => l.price && l.surface_area ? `€${Math.round(l.price / l.surface_area).toLocaleString('nl-BE')}` : 'Unknown'],
   ['Score', l => l._score == null ? 'Unknown' : `${Math.round(l._score)} / 100`],
   ['Surface', l => l.surface_area ? `${Math.round(l.surface_area)} m²` : 'Unknown'],
   ['Bedrooms', l => l.bedrooms ?? 'Unknown'],
@@ -20,13 +22,15 @@ const rows = [
   ['Construction year', l => l.construction_year || 'Unknown'],
   ['Terrace', l => (l.outdoor_terrace || l.outdoor_surface) ? 'Yes' : 'Unknown'],
   ['Garden', l => l.outdoor_garden ? 'Yes' : 'Unknown'],
+  ...(!rental.value ? [
   ['Required cash', l => l._purchase_estimate?.available ? `€${Math.round(l._purchase_estimate.required_cash).toLocaleString('nl-BE')}` : 'Unknown'],
   ['Estimated loan', l => l._purchase_estimate?.available ? `€${Math.round(l._purchase_estimate.estimated_loan).toLocaleString('nl-BE')}` : 'Unknown'],
   ['Cash surplus', l => l._purchase_estimate?.available ? `€${Math.round(l._purchase_estimate.cash_surplus).toLocaleString('nl-BE')}` : 'Unknown'],
+  ] : []),
   ['Status', l => l._workflow?.status || 'New'],
   ['Follow-up', l => l._workflow?.next_follow_up_date || 'None'],
   ['Portal', l => l.source || 'Unknown'],
-]
+])
 
 const sortedListings = computed(() => [...props.listings].sort((a, b) => {
   if (sortBy.value === 'price') return (a.price || Infinity) - (b.price || Infinity)
@@ -64,7 +68,7 @@ function rowDiffers(row) {
       <div class="comparison-header">
         <strong>Compare {{ listings.length }} properties</strong>
         <div>
-          <label>Sort <select v-model="sortBy"><option value="score">Score</option><option value="price">Price</option><option value="priceM2">Price / m²</option><option value="cash">Required cash</option></select></label>
+          <label>Sort <select v-model="sortBy"><option value="score">Score</option><option value="price">{{ rental ? 'Monthly rent' : 'Price' }}</option><option value="priceM2">Price / m²</option><option v-if="!rental" value="cash">Required cash</option></select></label>
           <button class="btn btn-ghost btn-sm" type="button" aria-label="Close comparison" @click="emit('close')">Close</button>
         </div>
       </div>

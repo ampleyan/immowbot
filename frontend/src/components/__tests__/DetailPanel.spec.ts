@@ -30,7 +30,8 @@ describe('DetailPanel', () => {
   it('presents a clear property header and sanitized description', () => {
     const wrapper = mount(DetailPanel, { props: { listing } })
 
-    expect(wrapper.find('.detail-header').text()).toContain('€325.000')
+    expect(wrapper.find('.detail-header').text()).toContain('Apartment')
+    expect(wrapper.find('.detail-metrics').text()).toContain('€325.000')
     expect(wrapper.find('.detail-desc').text()).toContain('Bright home Near the park')
     expect(wrapper.find('.detail-desc').text()).not.toContain('<p>')
   })

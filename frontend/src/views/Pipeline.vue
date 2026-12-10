@@ -4,7 +4,9 @@ import { api } from '../api.js'
 import { formatListingAddress } from './listingUtils.js'
 import LoadingSpinner from '../components/LoadingSpinner.vue'
 
-const statuses = ['Interested', 'Contacted', 'Visit planned', 'Offer', 'Rejected']
+const props = defineProps({ rental: Boolean })
+
+const statuses = ['Interested', 'Contacted', 'Visit planned', 'Offer', 'On hold', 'Rejected']
 const listings = ref([])
 const loading = ref(false)
 const error = ref('')
@@ -15,13 +17,13 @@ const columns = computed(() => statuses.map(status => ({
   listings: listings.value.filter(listing => (listing._workflow?.status || 'New') === status),
 })))
 
-const activeCount = computed(() => listings.value.filter(listing => ['Interested', 'Contacted', 'Visit planned', 'Offer'].includes(listing._workflow?.status)).length)
+const activeCount = computed(() => listings.value.filter(listing => ['Interested', 'Contacted', 'Visit planned', 'Offer', 'On hold'].includes(listing._workflow?.status)).length)
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    listings.value = await api.listings()
+    listings.value = await api.listings(props.rental)
   } catch (cause) {
     error.value = cause.message || 'Could not load the pipeline.'
   }
@@ -50,11 +52,12 @@ function agentMailto(listing) {
   if (!email) return null
   const address = formatListingAddress(listing)
   const price = listing.price ? `€${Math.round(listing.price).toLocaleString('nl-BE')}` : ''
-  const subject = `Te koop - ${address}`
+  const offer = props.rental ? 'te huur' : 'te koop'
+  const subject = `${offer} - ${address}`
   const body = [
     `Goedag,`,
     ``,
-    `Ik ben geïnteresseerd in uw eigendom te koop aan ${address}${price ? ` (${price})` : ''}.`,
+    `Ik ben geïnteresseerd in uw eigendom ${offer} aan ${address}${price ? ` (${price})` : ''}.`,
     listing.url ? `${listing.url}` : '',
     ``,
     `Zou het mogelijk zijn een afspraak te maken voor een bezichtiging?`,
@@ -126,7 +129,7 @@ onMounted(load)
     <div class="pipeline-heading">
       <div>
         <p class="pipeline-kicker">Decision workspace</p>
-        <h1>Property pipeline</h1>
+        <h1>{{ rental ? 'Rental pipeline' : 'Property pipeline' }}</h1>
         <p class="pipeline-summary">{{ activeCount }} active {{ activeCount === 1 ? 'property' : 'properties' }} in progress</p>
       </div>
       <button class="btn btn-secondary" type="button" :disabled="loading" @click="load">{{ loading ? 'Refreshing…' : 'Refresh pipeline' }}</button>
@@ -147,8 +150,8 @@ onMounted(load)
               <img :src="pipelineImages(listing)[imgIdx[listing.url] || 0]" :alt="formatListingAddress(listing)" loading="lazy" />
             </a>
             <template v-if="pipelineImages(listing).length > 1">
-              <button class="card-carousel-btn card-carousel-prev" @click="stepPipelineImg(listing.url, -1, $event)">‹</button>
-              <button class="card-carousel-btn card-carousel-next" @click="stepPipelineImg(listing.url, 1, $event)">›</button>
+              <button class="card-carousel-btn card-carousel-prev" aria-label="Previous property photo" @click="stepPipelineImg(listing.url, -1, $event)">‹</button>
+              <button class="card-carousel-btn card-carousel-next" aria-label="Next property photo" @click="stepPipelineImg(listing.url, 1, $event)">›</button>
               <div class="card-carousel-dots">
                 <i v-for="(_, i) in pipelineImages(listing)" :key="i" :class="['card-carousel-dot', { active: i === (imgIdx[listing.url] || 0) }]"></i>
               </div>
@@ -156,11 +159,11 @@ onMounted(load)
           </div>
           <div class="pipeline-card-content">
             <a class="pipeline-card-address" :href="listing.url" target="_blank" rel="noopener noreferrer">{{ formatListingAddress(listing) }}</a>
-            <div class="pipeline-card-price">{{ price(listing) }}</div>
+            <div class="pipeline-card-price">{{ price(listing) }}{{ rental && listing.price ? ' / month' : '' }}</div>
             <div class="pipeline-card-meta"><span>{{ listing.source || 'Unknown portal' }}</span><span v-if="listing.bedrooms">{{ listing.bedrooms }} bd</span><span v-if="listing.surface_area">{{ Math.round(listing.surface_area) }} m²</span></div>
             <span v-if="listing.under_option" class="pill pill-yellow">under option</span>
             <div class="pipeline-rating" @mouseleave="ratingHover[listing.url] = 0" @click.stop>
-              <button v-for="n in 5" :key="n" :class="['rating-star', { filled: n <= (ratingHover[listing.url] || listing._workflow?.rating || 0) }]" @mouseenter="ratingHover[listing.url] = n" @click="setRating(listing, n)" :title="`${n} star${n > 1 ? 's' : ''}`">★</button>
+              <button v-for="n in 5" :key="n" :class="['rating-star', { filled: n <= (ratingHover[listing.url] || listing._workflow?.rating || 0) }]" @mouseenter="ratingHover[listing.url] = n" @click="setRating(listing, n)" :aria-pressed="n === listing._workflow?.rating" :aria-label="`Rate ${n} out of 5 stars`" :title="`${n} star${n > 1 ? 's' : ''}`">★</button>
             </div>
             <div v-if="listing._note" class="pipeline-note">{{ listing._note.length > 90 ? listing._note.slice(0, 90).trimEnd() + '…' : listing._note }}</div>
             <div v-if="noteOpen[listing.url]" class="pipeline-note-editor">

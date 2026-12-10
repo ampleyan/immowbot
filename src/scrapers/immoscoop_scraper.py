@@ -37,8 +37,8 @@ class ImmoscoopScraper(BasePropertyScraper):
         return property_data
     
     def _build_search_url(self, min_price: Optional[int] = None, max_price: Optional[int] = None, min_surface: Optional[int] = None,
-                         epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None) -> str:
-        params = {"offerType": "for-sale", "propertyTypes": "house,apartment"}
+                         epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None, transaction_type="sale") -> str:
+        params = {"offerType": "for-rent" if transaction_type == "rent" else "for-sale", "propertyTypes": "house,apartment"}
         if max_price:
             params['maxPrice'] = str(max_price)
         if min_price:

@@ -31,7 +31,7 @@ const actionCards = computed(() => [
   { key: 'new', label: 'New today', count: summary.value?.new_count ?? 0, href: '/active?triage=new', action: 'Review new' },
   { key: 'changed', label: 'Changed', count: summary.value?.changed_count ?? 0, href: '/active?triage=changed', action: 'Review changes' },
   { key: 'follow-up', label: 'Follow-ups', count: summary.value?.follow_up_count ?? 0, href: '/active?triage=follow-up', action: 'Open follow-ups' },
-  { key: 'review', label: 'To review', count: reviewCount.value, href: '/active', action: 'Open review queue' },
+  { key: 'review', label: 'To review', count: reviewCount.value, href: '/active?sort=score', action: 'Open review queue' },
 ])
 
 async function loadDashboard() {
@@ -96,7 +96,7 @@ onMounted(loadDashboard)
         <p v-else>Run a new collection or check your follow-ups to keep momentum.</p>
       </div>
       <button v-if="error" class="home-primary-action" type="button" @click="loadDashboard">Try again</button>
-      <RouterLink v-else class="home-primary-action" to="/active">{{ reviewCount ? 'Start reviewing' : 'View listings' }}</RouterLink>
+      <RouterLink v-else class="home-primary-action" :to="reviewCount ? '/active?sort=score' : '/active'">{{ reviewCount ? 'Start reviewing' : 'View listings' }}</RouterLink>
     </section>
 
     <section class="home-footer-row">

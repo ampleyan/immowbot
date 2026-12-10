@@ -7,6 +7,7 @@ import Register from './components/Register.vue'
 import HomeView from './views/HomeView.vue'
 import Sidebar from './components/Sidebar.vue'
 import Listings from './views/Listings.vue'
+import RentSearch from './views/RentSearch.vue'
 import Alerts from './views/Alerts.vue'
 import Lists from './views/Lists.vue'
 import Pipeline from './views/Pipeline.vue'
@@ -22,7 +23,7 @@ const tab = computed(() => {
   if (p === 'tools' || p === 'settings') return 'manage'
   return p
 })
-const activeNavTab = computed(() => tab.value === 'listings' && route.query.triage === 'new' ? 'new' : tab.value)
+const activeNavTab = computed(() => tab.value === 'rent-pipeline' ? 'rent' : tab.value === 'listings' && route.query.triage === 'new' ? 'new' : tab.value)
 
 const showHelp = ref(false)
 const authenticated = ref(false)
@@ -111,6 +112,7 @@ onUnmounted(() => {
         <button class="mobile-menu-btn" type="button" aria-label="Open settings" @click="mobileMenuOpen = !mobileMenuOpen">☰</button>
         <button :class="['tab-btn', { active: activeNavTab === 'home' }]" @click="switchTab('home')">Brief</button>
         <button :class="['tab-btn', { active: activeNavTab === 'listings' }]" @click="switchTab('listings')">Active</button>
+        <button :class="['tab-btn', { active: activeNavTab === 'rent' }]" @click="switchTab('rent')">Rent</button>
         <button :class="['tab-btn', { active: activeNavTab === 'new' }]" @click="switchTab('new')">New (+{{ newPropertyCount }})</button>
         <button :class="['tab-btn', { active: activeNavTab === 'lists' }]" @click="switchTab('lists')">Lists</button>
         <button :class="['tab-btn', { active: activeNavTab === 'pipeline' }]" @click="switchTab('pipeline')">Pipeline</button>
@@ -120,7 +122,8 @@ onUnmounted(() => {
       <HelpModal v-if="showHelp" :version="appVersion" @close="showHelp = false" />
       <main id="main-content" class="tab-content" tabindex="-1">
         <HomeView v-if="tab === 'home'" :collection-state="collectionState" />
-        <Listings v-else-if="tab === 'listings'" :collection-state="collectionState" :triage-filter="typeof route.query.triage === 'string' ? route.query.triage : 'all'" />
+        <Listings v-else-if="tab === 'listings'" :collection-state="collectionState" :initial-sort="route.query.sort === 'score' ? 'score' : 'lastUpdated'" :triage-filter="typeof route.query.triage === 'string' ? route.query.triage : 'all'" />
+        <RentSearch v-else-if="tab === 'rent' || tab === 'rent-pipeline'" :collection-state="collectionState" :show-pipeline="tab === 'rent-pipeline'" />
         <Alerts v-else-if="tab === 'alerts'" />
         <Lists v-else-if="tab === 'lists'" />
         <Pipeline v-else-if="tab === 'pipeline'" />

@@ -332,11 +332,15 @@ class PropertyStore:
                        last_seen_at = excluded.last_seen_at,
                        availability_status = 'active',
                        availability_checked_at = excluded.last_seen_at
+                   WHERE listings.transaction_type = excluded.transaction_type
                    RETURNING id""",
                 (listing["source"], str(listing["source_listing_id"]), listing["url"],
                  listing["transaction_type"], observed_at, observed_at),
             )
-            listing_id = cursor.fetchone()["id"]
+            saved = cursor.fetchone()
+            if saved is None:
+                raise ValueError("listing identifier belongs to another transaction type")
+            listing_id = saved["id"]
             self.connection.execute(
                 """INSERT INTO listing_versions
                    (listing_id, run_id, observed_at, content_hash, payload_json)

@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from src.buyer.collector import run_collection, run_selected_collection
 from src.buyer.property_store import PropertyStore
-from src.buyer.search_config import DEFAULT_HOME_SEARCH
+from src.buyer.search_config import DEFAULT_HOME_SEARCH, DEFAULT_RENT_SEARCH, RENT_SEARCH_NAME
 from tests.postgres_support import PostgresDatabaseTestCase
 
 
@@ -56,6 +56,32 @@ class CollectorTest(PostgresDatabaseTestCase):
         listings = self.store.latest_listings("sale")
         self.assertEqual(run["status"], "ok")
         self.assertEqual(len(listings), 3)
+
+    def test_rental_collection_stores_all_sources_separately_and_ignores_sale_links(self):
+        from src.buyer.listing_reader import read_listing_results
+
+        search_id = self.store.save_search(self.user_id, RENT_SEARCH_NAME, "home", DEFAULT_RENT_SEARCH)
+        urls = {
+            "immoweb": "https://immoweb.be/en/classified/apartment/for-rent/antwerp/2000/1",
+            "immoscoop": "https://immoscoop.be/en/for-rent/2000-antwerp/1",
+            "zimmo": "https://zimmo.be/nl/antwerpen-2000/te-huur/appartement/ABC12/",
+            "realo": "https://realo.be/nl/example-2000-antwerp/148085?l=12345",
+            "immovlan": "https://immovlan.be/en/detail/apartment/for-rent/2000/antwerp/ABC12",
+        }
+        results = {
+            portal: [{**_make_raw(portal, "rental", price=1250, epc=None), "url": url}]
+            for portal, url in urls.items()
+        }
+        results["immoweb"].append({
+            **_make_raw("immoweb", "sale"),
+            "url": "https://immoweb.be/en/classified/apartment/for-sale/antwerp/2000/2",
+        })
+        run_collection(self.store, search_id, FakeScraper(results))
+
+        self.assertEqual(self.store.latest_listings("sale"), [])
+        rentals = read_listing_results(self.store, self.user_id, search_id, transaction_type="rent")
+        self.assertEqual({listing["source"] for listing in rentals}, set(urls))
+        self.assertTrue(all(not listing["_exclusions"] and not listing["_purchase_estimate"] for listing in rentals))
 
     def test_one_portal_failure_does_not_stop_others(self):
         class PartialScraper:

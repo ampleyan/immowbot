@@ -10,6 +10,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
+from typing import Literal
 
 import psycopg.errors
 import requests
@@ -27,7 +28,9 @@ from src.buyer.purchase_calculator import calculate_purchase_estimate
 from src.buyer.database import load_database_settings
 from src.buyer.property_store import PropertyStore
 from src.buyer.runtime_settings import read_runtime_settings, write_runtime_settings
-from src.buyer.search_config import DEFAULT_HOME_SEARCH, normalize_search_config
+from src.buyer.search_config import (
+    DEFAULT_HOME_SEARCH, DEFAULT_RENT_SEARCH, RENT_SEARCH_NAME, normalize_search_config,
+)
 from src.buyer.smart_lists import BUILTIN_SMART_LISTS, explain_rule_match, matches_rule
 from src.buyer.change_tracking import diff_versions
 from src.buyer.duplicate_detection import duplicate_groups
@@ -422,6 +425,15 @@ def _get_or_init_search_id(store, user_id):
     return sid
 
 
+def _search_id_for_transaction(store, user_id, transaction):
+    if transaction == "sale":
+        return _get_or_init_search_id(store, user_id)
+    existing = store.get_search_by_name(user_id, RENT_SEARCH_NAME)
+    if existing:
+        return existing["id"]
+    return store.save_search(user_id, RENT_SEARCH_NAME, "home", DEFAULT_RENT_SEARCH)
+
+
 @app.on_event("startup")
 def startup():
     store = get_store()
@@ -494,13 +506,13 @@ def delete_user(request: Request, target_user_id: int):
 
 
 @app.get("/api/listings")
-def get_listings(request: Request):
+def get_listings(request: Request, transaction: Literal["sale", "rent"] = "sale"):
     user = _require_current_user(request)
     user_id = user["id"]
     store = get_store()
     try:
-        search_id = _get_or_init_search_id(store, user_id)
-        return read_listing_results(store, user_id, search_id)
+        search_id = _search_id_for_transaction(store, user_id, transaction)
+        return read_listing_results(store, user_id, search_id, transaction_type=transaction)
     finally:
         store.close()
 
@@ -524,31 +536,33 @@ def get_listings_batch(request: Request, body: dict):
 
 
 @app.get("/api/config")
-def get_config(request: Request):
+def get_config(request: Request, transaction: Literal["sale", "rent"] = "sale"):
     user = _require_current_user(request)
     store = get_store()
     try:
-        search_id = _get_or_init_search_id(store, user["id"])
+        search_id = _search_id_for_transaction(store, user["id"], transaction)
         return store.get_search(search_id)["config"]
     finally:
         store.close()
 
 
 @app.put("/api/config")
-def update_config(request: Request, body: dict):
+def update_config(request: Request, body: dict, transaction: Literal["sale", "rent"] = "sale"):
     user = _require_current_user(request)
     user_id = user["id"]
     store = get_store()
     try:
-        search_id = _get_or_init_search_id(store, user_id)
+        search_id = _search_id_for_transaction(store, user_id, transaction)
         current = store.get_search(search_id)["config"]
         merged = {**current, **body}
         try:
             normalize_search_config(merged)
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             raise HTTPException(400, str(exc))
-        new_id = store.save_search(user_id, SEARCH_NAME, "home", merged)
-        _state["search_ids"][user_id] = new_id
+        name = RENT_SEARCH_NAME if transaction == "rent" else SEARCH_NAME
+        new_id = store.save_search(user_id, name, "home", merged)
+        if transaction == "sale":
+            _state["search_ids"][user_id] = new_id
         return store.get_search(new_id)["config"]
     finally:
         store.close()
@@ -624,14 +638,14 @@ def cancel_run(request: Request):
 
 
 @app.post("/api/runs")
-def start_run(request: Request):
+def start_run(request: Request, transaction: Literal["sale", "rent"] = "sale"):
     user = _require_current_user(request)
     user_id = user["id"]
     if _state.get("collection") and _state["collection"]["thread"].is_alive():
         raise HTTPException(409, "Collection already running")
     store = get_store()
     try:
-        search_id = _get_or_init_search_id(store, user_id)
+        search_id = _search_id_for_transaction(store, user_id, transaction)
     finally:
         store.close()
 
@@ -642,7 +656,7 @@ def start_run(request: Request):
 
 
 @app.post("/api/runs/selected")
-def start_selected_run(request: Request, body: dict):
+def start_selected_run(request: Request, body: dict, transaction: Literal["sale", "rent"] = "sale"):
     user = _require_current_user(request)
     user_id = user["id"]
     if _state.get("collection") and _state["collection"]["thread"].is_alive():
@@ -652,10 +666,10 @@ def start_selected_run(request: Request, body: dict):
         raise HTTPException(400, "one to one hundred listings are required")
     store = get_store()
     try:
-        search_id = _get_or_init_search_id(store, user_id)
+        search_id = _search_id_for_transaction(store, user_id, transaction)
         available = {
             (listing.get("source"), str(listing.get("source_listing_id"))): listing
-            for listing in store.latest_listings("sale")
+            for listing in store.latest_listings(transaction)
         }
         selections = []
         seen = set()

@@ -101,12 +101,12 @@ const agentMailto = computed(() => {
   const email = agentEmail.value
   if (!email) return null
   const address = formatListingAddress(props.listing)
-  const price = props.listing.price ? `€${Math.round(props.listing.price).toLocaleString('nl-BE')}` : ''
-  const subject = `Te koop - ${address}`
+  const price = props.listing.price ? `€${Math.round(props.listing.price).toLocaleString('nl-BE')}${props.listing.transaction_type === 'rent' ? ' / maand' : ''}` : ''
+  const subject = `${props.listing.transaction_type === "rent" ? "Te huur" : "Te koop"} - ${address}`
   const body = [
     `Goedag,`,
     ``,
-    `Ik ben geïnteresseerd in uw eigendom te koop aan ${address}${price ? ` (${price})` : ''}.`,
+    `Ik ben geïnteresseerd in uw eigendom ${props.listing.transaction_type === "rent" ? "te huur" : "te koop"} aan ${address}${price ? ` (${price})` : ''}.`,
     props.listing.url ? `${props.listing.url}` : '',
     ``,
     `Zou het mogelijk zijn een afspraak te maken voor een bezichtiging?`,
@@ -312,7 +312,7 @@ function interactionDate(value) {
       <div class="detail-header">
         <div>
           <div class="detail-kicker">Property details</div>
-          <h2>{{ fmtPrice(listing.price) }} {{ typeLabel(listing.property_type) }}</h2>
+          <h2>{{ typeLabel(listing.property_type) }}</h2>
           <div class="detail-subtitle">{{ listing.postcode || 'Location unavailable' }} · {{ listing.source || 'Unknown portal' }}</div>
         </div>
         <div style="display:flex;gap:0.4rem;align-items:center">
@@ -327,8 +327,8 @@ function interactionDate(value) {
       </div>
       <div class="detail-metrics">
         <div class="detail-metric">
-          <div class="detail-metric-label">Price</div>
-          <div class="detail-metric-value">{{ fmtPrice(listing.price) }}</div>
+          <div class="detail-metric-label">{{ listing.transaction_type === 'rent' ? 'Rent' : 'Price' }}</div>
+          <div class="detail-metric-value">{{ fmtPrice(listing.price) }}{{ listing.transaction_type === 'rent' && listing.price ? ' / month' : '' }}</div>
         </div>
         <div class="detail-metric">
           <div class="detail-metric-label">Surface</div>
@@ -389,7 +389,7 @@ function interactionDate(value) {
         <div v-if="!listing._commute.available" class="purchase-unavailable">{{ listing._commute.reason }}</div>
       </div>
 
-      <div class="purchase-estimate">
+      <div v-if="listing.transaction_type !== 'rent'" class="purchase-estimate">
         <div class="score-title">Purchase feasibility</div>
         <template v-if="listing._purchase_estimate?.available">
           <div class="purchase-grid">

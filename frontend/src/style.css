@@ -1291,9 +1291,10 @@ html.theme-vlaams .search-input:focus { border-color: #F5C400; box-shadow: 0 0 0
 .pipeline-card-image { position: relative; display: block; height: 92px; background: #F2F4F7; overflow: hidden; }
 .pipeline-card-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pipeline-card-image .card-carousel-btn { opacity: 0; }
-.pipeline-card-image:hover .card-carousel-btn { opacity: 0.85; }
+.pipeline-card-image:hover .card-carousel-btn,
+.pipeline-card-image:focus-within .card-carousel-btn { opacity: 0.85; }
 .pipeline-card-content { padding: 0.6rem; }
-.pipeline-card-address { display: block; overflow: hidden; color: #4A102A; font-size: 0.78rem; font-weight: 700; line-height: 1.3; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.pipeline-card-address { display: block; overflow: hidden; color: #4A102A; font-size: 0.78rem; font-weight: 700; line-height: 1.3; text-decoration: none; overflow-wrap: anywhere; }
 .pipeline-card-address:hover { color: #E83E8C; }
 .pipeline-card-price { margin-top: 0.25rem; color: #101828; font-size: 0.9rem; font-weight: 700; }
 .pipeline-card-meta { display: flex; flex-wrap: wrap; gap: 0.35rem 0.55rem; margin-top: 0.3rem; color: #667085; font-size: 0.68rem; }
@@ -1412,7 +1413,7 @@ html.theme-vlaams .search-input:focus { border-color: #F5C400; box-shadow: 0 0 0
 .modal-panel-inline { width: 100%; max-height: none; overflow-y: visible; border-radius: 12px; margin: 0.5rem 0 0.75rem; }
 .modal-panel-inline .modal-actions-bar { border-radius: 12px 12px 0 0; }
 .modal-actions-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.65rem 1rem 0; background: #fff; border-bottom: 1px solid #F2F4F7; border-radius: 14px 14px 0 0; }
-.modal-title-block { display: flex; flex-direction: column; gap: 0.05rem; min-width: 0; }
+.modal-title-block { display: flex; flex-direction: column; gap: 0.05rem; min-width: 0; overflow-wrap: anywhere; }
 .modal-title-price { font-size: 1rem; font-weight: 700; color: #101828; line-height: 1.2; }
 .modal-title-sub { font-size: 0.72rem; color: #667085; }
 .modal-action-btns { display: flex; align-items: center; gap: 0.4rem; flex-shrink: 0; }
@@ -1873,4 +1874,21 @@ html.theme-vlaams .settings-status.is-error, html.theme-vlaams .settings-error {
   .settings-card-heading { align-items: flex-start; }
   .settings-grid { grid-template-columns: 1fr; }
   .settings-field-wide { grid-column: auto; }
+}
+
+.status-scope { flex: 0 0 auto; padding-inline: .35rem; font-size: .75rem; }
+.bulk-actions summary { cursor: pointer; display: list-item; }
+.bulk-action-buttons { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .35rem; }
+
+@media (max-width: 720px) {
+  .triage-panel { flex-wrap: wrap; }
+  .status-option, .triage-option, .toolbar button, .toolbar summary { min-height: 40px; }
+  .tabs { flex-wrap: wrap; overflow: visible; }
+  .tabs .tab-btn { min-height: 44px; white-space: nowrap; }
+  .pipeline-board { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+  .pipeline-column { min-height: auto; }
+  .pipeline-column-empty { padding: .5rem; }
+  .pipeline-card-image .card-carousel-btn { opacity: .85; }
+  .pipeline-card-controls :is(select, button), .pipeline-rating button { min-height: 44px; }
+  .search-input { font-size: 1rem; }
 }

@@ -3,6 +3,8 @@ let alertsRequest = null
 let briefSummaryRequest = null
 let alertSummaryRequest = null
 
+const rentalQuery = rental => rental ? '?transaction=rent' : ''
+
 async function req(method, path, body) {
   const opts = { method, headers: {} }
   if (body !== undefined) {
@@ -41,17 +43,17 @@ export const api = {
     }
     return alertSummaryRequest
   },
-  listings: () => req('GET', '/listings'),
-  getConfig: () => req('GET', '/config'),
-  updateConfig: (data) => req('PUT', '/config', data),
+  listings: rental => req('GET', '/listings' + rentalQuery(rental)),
+  getConfig: rental => req('GET', '/config' + rentalQuery(rental)),
+  updateConfig: (data, rental) => req('PUT', '/config' + rentalQuery(rental), data),
   getSettings: () => req('GET', '/settings'),
   updateSettings: (data) => req('PUT', '/settings', data),
   testOllama: (data) => req('POST', '/settings/test-ollama', data),
   testDatabase: (data) => req('POST', '/settings/test-database', data),
   getRuns: () => req('GET', '/runs'),
   getRunListings: (id) => req('GET', `/runs/${id}/listings`),
-  startRun: () => req('POST', '/runs'),
-  startSelectedRun: (listings) => req('POST', '/runs/selected', { listings }),
+  startRun: rental => req('POST', '/runs' + rentalQuery(rental)),
+  startSelectedRun: (listings, rental) => req('POST', '/runs/selected' + rentalQuery(rental), { listings }),
   cancelRun: () => req('DELETE', '/runs/active'),
   getLists: () => req('GET', '/lists'),
   createList: (name) => req('POST', '/lists', { name }),

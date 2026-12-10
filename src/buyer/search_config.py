@@ -35,6 +35,17 @@ DEFAULT_HOME_SEARCH = {
     "commute_destinations": [],
 }
 
+RENT_SEARCH_NAME = "antwerp-rent"
+DEFAULT_RENT_SEARCH = {
+    **DEFAULT_HOME_SEARCH,
+    "max_price": 1500,
+    "min_surface_area": None,
+    "min_bedrooms": None,
+    "epc_labels": [],
+    "translate_to_english": False,
+}
+
+
 DEFAULT_INVESTMENT_SEARCH = {
     **DEFAULT_HOME_SEARCH,
     "postcodes": list(DEFAULT_HOME_SEARCH["postcodes"]),

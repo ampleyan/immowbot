@@ -88,7 +88,7 @@ def _days_on_market_bonus(listing):
 
 
 def _tenant_penalty(listing):
-    return -10 if listing.get("has_tenant") else 0
+    return -10 if listing.get("has_tenant") and listing.get("transaction_type") != "rent" else 0
 
 
 def _monthly_charges_penalty(listing):
@@ -106,7 +106,11 @@ def _monthly_charges_penalty(listing):
 
 def exclusion_reasons(listing, config):
     reasons = []
-    required = ("postcode", "property_type", "price", "surface_area", "bedrooms", "epc_score")
+    rental = listing.get("transaction_type") == "rent"
+    required = ["postcode", "property_type", "price"]
+    for field, criteria in (("surface_area", "min_surface_area"), ("bedrooms", "min_bedrooms"), ("epc_score", "epc_labels")):
+        if not rental or config.get(criteria):
+            required.append(field)
     missing = [k for k in required if listing.get(k) in (None, "")]
     if missing:
         reasons.append(f"missing: {', '.join(missing)}")
@@ -117,11 +121,11 @@ def exclusion_reasons(listing, config):
         reasons.append(f"type {listing['property_type']} not wanted")
     if config["max_price"] is not None and listing["price"] > config["max_price"]:
         reasons.append(f"price €{listing['price']:,.0f} > max €{config['max_price']:,.0f}")
-    if config["min_surface_area"] is not None and listing["surface_area"] < config["min_surface_area"]:
+    if config["min_surface_area"] is not None and (listing.get("surface_area") or 0) < config["min_surface_area"]:
         reasons.append(f"surface {listing['surface_area']}m² < min {config['min_surface_area']}m²")
-    if config["min_bedrooms"] is not None and listing["bedrooms"] < config["min_bedrooms"]:
+    if config["min_bedrooms"] is not None and (listing.get("bedrooms") or 0) < config["min_bedrooms"]:
         reasons.append(f"{listing['bedrooms']} beds < min {config['min_bedrooms']}")
-    if _epc_label(listing["epc_score"]) not in config["epc_labels"]:
+    if (not rental or config["epc_labels"]) and _epc_label(listing.get("epc_score")) not in config["epc_labels"]:
         reasons.append(f"EPC {listing['epc_score']} not in wanted labels")
     construction_year = listing.get("construction_year")
     if config.get("min_construction_year") is not None and (construction_year is None or construction_year < config["min_construction_year"]):

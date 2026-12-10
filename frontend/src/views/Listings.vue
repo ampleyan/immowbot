@@ -18,6 +18,8 @@ import { useListingReview } from './useListingReview.js'
 
 const props = defineProps({
   collectionState: { type: Object, required: true },
+  rental: Boolean,
+  initialSort: { type: String, default: 'lastUpdated' },
   triageFilter: { type: String, default: 'all' },
 })
 const { collectionState } = props
@@ -25,7 +27,7 @@ const { collectionState } = props
 const listings = ref([])
 const lists = ref([])
 const alerts = ref([])
-const review = reactive(useListingReview({ listings, alerts, initialTriageFilter: () => props.triageFilter }))
+const review = reactive(useListingReview({ listings, alerts, initialTriageFilter: () => props.triageFilter, initialSort: () => props.initialSort, rental: props.rental }))
 const isMobile = ref(false)
 const drawerElement = ref(null)
 const mobileDetailOpen = computed(() => isMobile.value && Boolean(review.selectedListing))
@@ -45,7 +47,7 @@ let lazyLoadObserver = null
 
 async function syncPostcodesFromSearchConfig() {
   try {
-    const config = await api.getConfig()
+    const config = await api.getConfig(props.rental)
     review.filters = {
       ...review.filters,
       postcodes: [...new Set((config.postcodes || []).map(postcode => String(postcode).trim()).filter(Boolean))],
@@ -59,6 +61,8 @@ async function loadActiveView() {
   await Promise.all([loadListings(), loadLists(), loadAlerts()])
 }
 
+const configUpdateEvent = props.rental ? 'rent-search-config-updated' : 'search-config-updated'
+
 async function refreshAfterSearchConfigUpdate() {
   await syncPostcodesFromSearchConfig()
   await loadListings()
@@ -68,7 +72,7 @@ async function loadListings() {
   listingsLoading.value = true
   listingsError.value = ''
   try {
-    listings.value = await api.listings()
+    listings.value = await api.listings(props.rental)
     lastLoadedAt.value = new Date()
   } catch (error) {
     listingsError.value = error.message || 'Could not refresh listings.'
@@ -76,9 +80,11 @@ async function loadListings() {
   listingsLoading.value = false
 }
 async function loadLists() {
+  if (props.rental) return
   try { lists.value = await api.getLists() } catch {}
 }
 async function loadAlerts() {
+  if (props.rental) return
   try { alerts.value = await api.getAlerts() } catch {}
 }
 
@@ -106,7 +112,7 @@ onMounted(() => {
   if (mobileQuery.addEventListener) mobileQuery.addEventListener('change', handleMobileChange)
   else mobileQuery.addListener(handleMobileChange)
   loadActiveView()
-  window.addEventListener('search-config-updated', refreshAfterSearchConfigUpdate)
+  window.addEventListener(configUpdateEvent, refreshAfterSearchConfigUpdate)
   window.addEventListener('keydown', handleKeyboard)
   document.addEventListener('visibilitychange', refreshWhenVisible)
   nextTick(observeLazyLoad)
@@ -119,7 +125,7 @@ onUnmounted(() => {
     document.body.style.overflow = previousBodyOverflow
     bodyOverflowLocked = false
   }
-  window.removeEventListener('search-config-updated', refreshAfterSearchConfigUpdate)
+  window.removeEventListener(configUpdateEvent, refreshAfterSearchConfigUpdate)
   window.removeEventListener('keydown', handleKeyboard)
   document.removeEventListener('visibilitychange', refreshWhenVisible)
   lazyLoadObserver?.disconnect()
@@ -193,18 +199,6 @@ async function deleteChecked() {
   if (failed.length) listingsError.value = `${toDelete.length - failed.length} deleted; ${failed.length} could not be deleted. Refresh and try again.`
 }
 
-async function deleteAll() {
-  const toDelete = [...review.displayList]
-  if (!toDelete.length || !window.confirm(`Delete all ${toDelete.length} visible ${toDelete.length === 1 ? 'property' : 'properties'} from Immowbot? This permanently removes their saved listing data and cannot be undone.`)) return
-  const failed = []
-  for (const l of toDelete) {
-    try { await api.deleteListing(l.source, String(l.source_listing_id)) } catch { failed.push(l) }
-  }
-  review.deselectAll()
-  await loadListings()
-  if (failed.length) listingsError.value = `${toDelete.length - failed.length} deleted; ${failed.length} could not be deleted. Refresh and try again.`
-}
-
 async function rescrapeChecked() {
   const selected = review.displayList.filter(listing => review.checked.has(listing.url) && !listing._is_duplicate)
   if (!selected.length || collectionState.alive) return
@@ -213,7 +207,7 @@ async function rescrapeChecked() {
       source: listing.source,
       source_listing_id: String(listing.source_listing_id),
       url: listing.url,
-    })))
+    })), props.rental)
   } catch (error) {
     listingsError.value = error.message || 'Could not start the selected rescrape.'
   }
@@ -357,8 +351,7 @@ function handleKeyboard(event) {
     </div>
 
     <LoadingSpinner v-if="listingsLoading && !listings.length" label="Loading listings" />
-    <div v-if="!listings.length && !listingsLoading" class="empty">No listings yet. Run a collection from the sidebar.</div>
-    <div v-else-if="!review.displayList.length && !listingsLoading" class="empty">No unreviewed listings. Review more properties from Lists or Pipeline.</div>
+    <div v-if="!listings.length && !listingsLoading && !listingsError" class="empty">{{ rental ? 'No rentals yet. Run a rent search above.' : 'No listings yet. Run a search from the sidebar.' }}</div>
 
     <template v-if="listings.length">
       <div class="show-excluded-row">
@@ -423,7 +416,7 @@ function handleKeyboard(event) {
               </div>
               <Slider v-model="review.sqmRange" :min="0" :max="500" :step="5" range :show-tooltip="false" class="filter-vslider" />
             </div>
-            <div class="filter-slider-field">
+            <div v-if="!rental" class="filter-slider-field">
               <div class="slider-label-row">
                 <span class="filter-slider-label">Price</span>
                 <span class="slider-val">{{ review.priceRange[0] > 0 || review.priceRange[1] < 2000000 ? '€' + Math.round(review.priceRange[0]/1000) + 'k – €' + Math.round(review.priceRange[1]/1000) + 'k' : 'any' }}</span>
@@ -474,14 +467,15 @@ function handleKeyboard(event) {
         </div>
       </div>
 
-      <div class="status-panel">
+      <div class="status-panel" role="group" aria-label="Status across all stored listings">
+        <span class="status-scope">All stored</span>
         <button :class="['status-option', { active: review.statusFilter === 'pending' }]" type="button" @click="review.statusFilter = 'pending'">
           Pending <span>{{ review.statusCounts.pending }}</span>
         </button>
         <button v-for="s in review.WORKFLOW_STATUSES" :key="s" :class="['status-option', { active: review.statusFilter === s }]" type="button" @click="review.statusFilter = s">
           {{ s }} <span>{{ review.statusCounts[s] }}</span>
         </button>
-        <a class="status-export-btn" href="/api/export/interested" download title="Export interested properties to Excel">↓ Export</a>
+        <a v-if="!rental" class="status-export-btn" href="/api/export/interested" download title="Export interested properties to Excel">↓ Export</a>
       </div>
 
       <div v-if="review.statusFilter === 'pending'" class="triage-panel">
@@ -506,21 +500,17 @@ function handleKeyboard(event) {
         <span :class="['toolbar-count', { 'has-selection': review.nChecked > 0 }]">
           {{ review.nChecked > 0 ? `${review.nChecked} selected` : `${review.displayList.length} properties` }}
         </span>
-        <button class="btn btn-secondary btn-sm" @click="review.nChecked > 0 ? review.deselectAll() : review.selectAll()">
+        <button class="btn btn-secondary btn-sm" :disabled="!review.displayList.length" @click="review.nChecked > 0 ? review.deselectAll() : review.selectAll()">
           {{ review.nChecked > 0 ? 'Deselect all' : 'Select all' }}
         </button>
-        <button v-if="review.nChecked > 0" class="btn btn-danger btn-sm" @click="deleteChecked">
-          Delete {{ review.nChecked }} selected
-        </button>
-        <button v-if="review.nChecked > 0" class="btn btn-secondary btn-sm" :disabled="collectionState.alive" @click="rescrapeChecked">
-          {{ collectionState.alive ? 'Rescraping…' : 'Rescrape selected' }}
-        </button>
-        <button v-if="review.nChecked > 0" class="btn btn-secondary btn-sm" :disabled="translating" @click="translateChecked">
-          {{ translating ? 'Translating…' : 'Translate selected' }}
-        </button>
-        <button v-else-if="review.displayList.length" class="btn btn-secondary btn-sm" @click="deleteAll">
-          Delete all {{ review.displayList.length }}
-        </button>
+        <details v-if="review.nChecked > 0" class="bulk-actions">
+          <summary class="btn btn-secondary btn-sm">Bulk actions</summary>
+          <div class="bulk-action-buttons">
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="collectionState.alive" @click="rescrapeChecked">Rescrape selected</button>
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="translating" @click="translateChecked">{{ translating ? 'Translating…' : 'Translate selected' }}</button>
+            <button type="button" class="btn btn-danger btn-sm" @click="deleteChecked">Delete selected</button>
+          </div>
+        </details>
         <label class="sort-control" for="sort-listings">
           Sort
           <select id="sort-listings" v-model="review.sortBy">
@@ -534,6 +524,18 @@ function handleKeyboard(event) {
             <option value="distance">Closest to Grote Markt</option>
           </select>
         </label>
+      </div>
+
+      <div v-if="!review.displayList.length && !listingsLoading && !listingsError" class="empty" role="status">
+        <template v-if="review.searchQuery.trim()">
+          No listings match your search.
+          <button type="button" class="btn btn-secondary btn-sm" @click="review.searchQuery = ''">Clear search</button>
+        </template>
+        <template v-else>
+          No listings match this view.
+          <button v-if="review.statusFilter !== 'pending' || review.triageFilter !== 'all'" type="button" class="btn btn-secondary btn-sm" @click="review.statusFilter = 'pending'; review.triageFilter = 'all'">Back to pending</button>
+          <button v-else type="button" class="btn btn-secondary btn-sm" @click="review.clearFilters(); review.showExcluded = true; review.mapBoundsFilter = false">Show all pending</button>
+        </template>
       </div>
 
       <button v-if="review.nChecked >= 2" type="button" class="floating-compare" @click="review.comparisonOpen = true">

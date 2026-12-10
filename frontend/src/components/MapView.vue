@@ -93,7 +93,7 @@ function popupHtml(listing) {
     listing.epc_score ? `EPC ${escapeHtml(listing.epc_score)}` : '',
   ].filter(Boolean).join(' · ')
   const description = shortDescription(listing)
-  return `<div class="map-popup"><div class="map-popup-accent" style="background:${scoreColor(listing._score)}"></div>${imageMarkup}<div class="map-popup-body"><div class="map-popup-title">${escapeHtml(formatListingAddress(listing))}</div><div class="map-popup-subtitle">${escapeHtml(listing.property_type || 'Property')}</div><div class="map-popup-price">€${Math.round(listing.price || 0).toLocaleString('nl-BE')}</div><div class="map-popup-score" style="color:${scoreColor(listing._score)}">${escapeHtml(qualityLabel(listing))} · ${escapeHtml(score)}</div>${facts ? `<div class="map-popup-facts">${facts}</div>` : ''}${description ? `<div class="map-popup-description">${escapeHtml(description)}</div>` : ''}<button type="button" data-listing-url="${escapeHtml(listing.url)}">View full details</button></div></div>`
+  return `<div class="map-popup"><div class="map-popup-accent" style="background:${scoreColor(listing._score)}"></div>${imageMarkup}<div class="map-popup-body"><div class="map-popup-title">${escapeHtml(formatListingAddress(listing))}</div><div class="map-popup-subtitle">${escapeHtml(listing.property_type || 'Property')}</div><div class="map-popup-price">€${Math.round(listing.price || 0).toLocaleString('nl-BE')}${listing.transaction_type === 'rent' ? ' / month' : ''}</div><div class="map-popup-score" style="color:${scoreColor(listing._score)}">${escapeHtml(qualityLabel(listing))} · ${escapeHtml(score)}</div>${facts ? `<div class="map-popup-facts">${facts}</div>` : ''}${description ? `<div class="map-popup-description">${escapeHtml(description)}</div>` : ''}<button type="button" data-listing-url="${escapeHtml(listing.url)}">View full details</button></div></div>`
 }
 
 const LIKED_STATUSES = new Set(['Interested', 'Contacted', 'Visit planned', 'Offer'])
@@ -120,7 +120,7 @@ function cardMarkerHtml(listing) {
   const color = scoreColor(listing._score)
   const liked = LIKED_STATUSES.has(listingStatus(listing))
   const rating = listing._workflow?.rating || 0
-  const price = listing.price ? `€${Math.round(listing.price / 1000)}k` : '—'
+  const price = listing.price ? (listing.transaction_type === 'rent' ? `€${Math.round(listing.price).toLocaleString('nl-BE')}/mo` : `€${Math.round(listing.price / 1000)}k`) : '—'
   const imgHtml = imgs.length
     ? imgs.map((url, i) => `<img src="${escapeHtml(url)}" referrerpolicy="no-referrer" class="map-card-img${i === 0 ? ' active' : ''}" data-idx="${i}" onerror="this.remove()">`).join('')
     : '<div class="map-card-img active map-card-img-empty"></div>'

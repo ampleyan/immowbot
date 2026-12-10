@@ -20,9 +20,9 @@ class ImmovlanScraper(BasePropertyScraper):
         super().__init__("Immovlan", "https://immovlan.be")
 
     def _build_search_url(self, min_price=None, max_price=None, min_surface=None,
-                          epc_scores=None, postal_codes=None):
+                          epc_scores=None, postal_codes=None, transaction_type="sale"):
         params = {
-            "transactiontypes": "for-sale",
+            "transactiontypes": "for-rent" if transaction_type == "rent" else "for-sale",
             "propertytypes": "house,apartment",
         }
         if min_price:

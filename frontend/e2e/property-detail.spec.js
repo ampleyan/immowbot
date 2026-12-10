@@ -197,3 +197,48 @@ test('dark theme keeps property score and detail labels readable', async ({ page
   expect(scoreContrast).toBeGreaterThanOrEqual(4.5)
   await testInfo.attach('iPhone property detail - Vlaams theme', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' })
 })
+
+test('phone search recovers from no matches and offers deletion only after selection', async ({ page }) => {
+  await openApp(page, { width: 320, height: 740 })
+  const search = page.getByRole('searchbox', { name: 'Search listings' })
+  await search.fill('definitely no match')
+  await expect(page.getByText('No listings match your search.')).toBeVisible()
+  await page.getByRole('button', { name: 'Clear search' }).click()
+  await expect(page.locator('.card')).toHaveCount(2)
+  await expect(page.getByText('Bulk actions')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Select all', exact: true }).click()
+  await page.getByText('Bulk actions', { exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Delete selected' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('rent workspace saves its own budget and opens a separate pipeline on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const rentConfig = { postcodes: ['2000'], max_price: 1500, portals: ['immoweb', 'immoscoop', 'zimmo', 'realo', 'immovlan'] }
+  const rental = { ...listings[0], price: 1200, transaction_type: 'rent', _workflow: { status: 'Interested' } }
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url())
+    const rentalRequest = url.searchParams.get('transaction') === 'rent'
+    if (url.pathname === '/api/runs/stream') return route.abort()
+    if (url.pathname === '/api/auth/me') return route.fulfill({ json: { username: 'test' } })
+    if (url.pathname === '/api/config' && rentalRequest) {
+      if (route.request().method() === 'PUT') Object.assign(rentConfig, route.request().postDataJSON())
+      return route.fulfill({ json: rentConfig })
+    }
+    if (url.pathname === '/api/listings') return route.fulfill({ json: rentalRequest ? [rental] : [] })
+    return route.fulfill({ json: {} })
+  })
+  await page.goto('/rent')
+  const budget = page.getByRole('spinbutton', { name: 'Max monthly rent (€)' })
+  await expect(budget).toHaveValue('1500')
+  await expect(page.getByRole('group', { name: 'Sources' }).getByRole('checkbox', { checked: true })).toHaveCount(5)
+  await budget.fill('1300')
+  await page.getByRole('button', { name: 'Save filters' }).click()
+  await expect(page.getByText('Rental filters saved.')).toBeVisible()
+  expect(rentConfig.max_price).toBe(1300)
+  await page.getByRole('link', { name: 'Rental pipeline' }).click()
+  await expect(page.getByRole('heading', { name: 'Rental pipeline' })).toBeVisible()
+  await expect(page.getByText(/1\.200 \/ month/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Rate 3 out of 5 stars' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+})

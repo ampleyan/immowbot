@@ -4,7 +4,7 @@ import json
 import re
 import time
 from typing import Dict, List, Optional
-from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
@@ -12,7 +12,7 @@ from ..base_scraper import BasePropertyScraper
 
 
 class RealoScraper(BasePropertyScraper):
-    """Scraper for sale listings on Realo.be."""
+    """Scraper for property listings on Realo.be."""
 
     def __init__(self):
         super().__init__("Realo", "https://www.realo.be")
@@ -24,6 +24,8 @@ class RealoScraper(BasePropertyScraper):
         min_surface: Optional[int] = None,
         epc_scores: Optional[List[str]] = None,
         postal_codes: Optional[List[str]] = None,
+        transaction_type="sale",
+        rental_category="appartement",
     ) -> str:
         params = {"propertyTypes": "house,apartment"}
         if min_price:
@@ -44,6 +46,8 @@ class RealoScraper(BasePropertyScraper):
                 params["postalCodes"] = ",".join(codes)
         codes = [str(code).replace("BE-", "").strip() for code in (postal_codes or [])]
         location = next((f"antwerpen-{code}" for code in codes if code in {"2000", "2018", "2020", "2060"}), "antwerpen-2000")
+        if transaction_type == "rent":
+            return f"{self.base_url}/nl/search/{rental_category}/te-huur?{urlencode(params)}"
         return f"{self.base_url}/nl/search/te-koop/{location}?{urlencode(params)}"
 
     def scrape_with_filters(
@@ -81,7 +85,7 @@ class RealoScraper(BasePropertyScraper):
                 page_url = search_url if page == 1 else f"{search_url}&page={page}"
                 print(f"[Realo] fetch search page {page}: {page_url}")
                 driver.get(page_url)
-                links = self._extract_property_urls(driver.page_source, self.base_url)
+                links = self._extract_property_urls(driver.page_source, self.base_url, rental="/te-huur" in urlsplit(search_url).path)
                 print(f"[Realo] discovered {len(links)} listing links on page {page}")
                 if not links:
                     break
@@ -124,7 +128,7 @@ class RealoScraper(BasePropertyScraper):
         print(f"[Realo] completed: {len(properties)} listings")
         return properties
 
-    def _extract_property_urls(self, page_source: str, base_url: str) -> List[str]:
+    def _extract_property_urls(self, page_source: str, base_url: str, rental=False) -> List[str]:
         soup = BeautifulSoup(page_source, "html.parser")
         urls = []
         seen = set()
@@ -140,7 +144,13 @@ class RealoScraper(BasePropertyScraper):
                 continue
             if not re.search(r"/(?:nl|fr|en)/(?:appartement|huis|woning|studio|villa)/[^/]+/\d+$", path, re.I) and not re.search(r"/(?:nl|fr|en)/[^/]+/\d{5,}$", path, re.I):
                 continue
-            clean_url = urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+            query = ""
+            if rental:
+                offer_id = parse_qs(parts.query).get("l", [""])[0]
+                if not offer_id.isdigit():
+                    continue
+                query = urlencode({"l": offer_id})
+            clean_url = urlunsplit((parts.scheme, parts.netloc, path, query, ""))
             if clean_url not in seen:
                 seen.add(clean_url)
                 urls.append(clean_url)
@@ -239,8 +249,13 @@ class RealoScraper(BasePropertyScraper):
         features = " ".join(str(data.get(key, "")) for key in ("description", "keywords", "amenityFeature", "additionalProperty")).lower()
         terrace = bool(re.search(r"\bterrace\b|\bterras\b|\bterrasse\b", features))
         garden = bool(re.search(r"\bgarden\b|\btuin\b|\bjardin\b", features))
-        identifier = self._property_id(property_url)
+        offer_id = parse_qs(urlsplit(property_url).query).get("l", [""])[0]
+        identifier = f"rent-{offer_id}" if offer_id.isdigit() else self._property_id(property_url)
         table = self._parse_features_table(soup)
+        property_type = self._property_type(property_url) or table.get("property_type_raw")
+        if not property_type and offer_id.isdigit():
+            type_match = re.search(r"\b(appartement|huis|woning|studio|villa)\b", name, re.I)
+            property_type = type_match.group(1) if type_match else ""
         return {
             "id": identifier,
             "name": name,
@@ -249,7 +264,7 @@ class RealoScraper(BasePropertyScraper):
             "price": price,
             "location": location or "",
             "postcode": postcode or "",
-            "property_type": self._property_type(property_url),
+            "property_type": property_type,
             "surface_area": table.get("surface_area") or surface,
             "bedrooms": table.get("bedrooms") or rooms,
             "bathrooms": table.get("bathrooms"),

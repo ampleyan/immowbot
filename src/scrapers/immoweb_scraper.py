@@ -110,10 +110,13 @@ class ImmowebScraper(BasePropertyScraper):
         return None
 
     def _build_search_url(self, max_price: Optional[int] = None, min_surface: Optional[int] = None,
-                         epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None) -> str:
+                         epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None, transaction_type="sale") -> str:
         """Build Immoweb search URL with filters."""
         base_search_url = "https://www.immoweb.be/en/search"
         
+        if transaction_type == "rent":
+            base_search_url += "/house-and-apartment/for-rent"
+
         # Build filter parameters
         params = {
             'countries': 'BE',
