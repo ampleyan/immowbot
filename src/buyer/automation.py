@@ -27,16 +27,23 @@ def validate_automation(body):
     return bool(body.get("enabled")), interval, run_at
 
 
-def automation_due(now, last_run_at, interval_days, run_at):
-    """True when the next scheduled slot has passed. Times are Brussels local time."""
+def _next_slot(now, last_run_at, interval_days, run_at):
     local_now = now.astimezone(TIMEZONE)
     hour, minute = map(int, run_at.split(":"))
     if last_run_at is None:
-        slot = local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    else:
-        last_day = last_run_at.astimezone(TIMEZONE).date() + timedelta(days=interval_days)
-        slot = datetime(last_day.year, last_day.month, last_day.day, hour, minute, tzinfo=TIMEZONE)
-    return local_now >= slot
+        return local_now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    last_day = last_run_at.astimezone(TIMEZONE).date() + timedelta(days=interval_days)
+    return datetime(last_day.year, last_day.month, last_day.day, hour, minute, tzinfo=TIMEZONE)
+
+
+def automation_due(now, last_run_at, interval_days, run_at):
+    """True when the next scheduled slot has passed. Times are Brussels local time."""
+    return now.astimezone(TIMEZONE) >= _next_slot(now, last_run_at, interval_days, run_at)
+
+
+def next_run_at(now, last_run_at, interval_days, run_at):
+    """The next scheduled start. A past value means the run is due and waiting in the queue."""
+    return _next_slot(now, last_run_at, interval_days, run_at).astimezone(timezone.utc)
 
 
 def matching_new_listings(store, user_id, run_id, transaction, config):

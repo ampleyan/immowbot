@@ -23,6 +23,13 @@ class AutomationDueTest(unittest.TestCase):
         self.assertFalse(automation.automation_due(datetime(2026, 12, 11, 20, 0, tzinfo=UTC), last, 2, "08:00"))
         self.assertTrue(automation.automation_due(datetime(2026, 12, 12, 7, 0, tzinfo=UTC), last, 2, "08:00"))
 
+    def test_next_run_is_the_following_slot(self):
+        last = datetime(2026, 12, 10, 7, 0, tzinfo=UTC)
+        self.assertEqual(automation.next_run_at(datetime(2026, 12, 10, 9, 0, tzinfo=UTC), last, 2, "08:00"),
+                         datetime(2026, 12, 12, 7, 0, tzinfo=UTC))
+        self.assertEqual(automation.next_run_at(datetime(2026, 12, 10, 5, 0, tzinfo=UTC), None, 1, "08:00"),
+                         datetime(2026, 12, 10, 7, 0, tzinfo=UTC))
+
     def test_validation(self):
         self.assertEqual(automation.validate_automation({"enabled": True, "interval_days": 2, "run_at": "07:30"}), (True, 2, "07:30"))
         for body in ({"interval_days": 3, "run_at": "08:00"}, {"interval_days": 1, "run_at": "8am"}):
