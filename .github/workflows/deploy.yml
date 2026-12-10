@@ -88,7 +88,9 @@ jobs:
         run: |
           compose=(docker compose -f docker-compose.yml -f docker-compose.deploy.yml)
           "${compose[@]}" pull app
-          "${compose[@]}" run --rm --no-deps -T --entrypoint python app - < scripts/check_deploy_database.py
+          db_address=$(docker network inspect postgres_default |
+            python3 -c 'import json, sys; print(next((c["IPv4Address"].split("/")[0] for c in (json.load(sys.stdin)[0]["Containers"] or {}).values() if c["Name"] == "postgres-postgres-1"), ""))')
+          "${compose[@]}" run --rm --no-deps -T -e "IMMOWBOT_DATABASE_CONTAINER_ADDRESS=$db_address" --entrypoint python app - < scripts/check_deploy_database.py
           "${compose[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 app
 
       - name: Verify the deployed revision and Rent bundle
