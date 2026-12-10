@@ -75,23 +75,20 @@ jobs:
         if: env.IMMOWBOT_RUNTIME_SETTINGS_PRESERVED == 'true'
         run: install -m 600 "$RUNNER_TEMP/immowbot-runtime-settings.json" "$GITHUB_WORKSPACE/data/runtime-settings.json"
 
-      - name: Write env file
-        run: |
-          cat > .env << EOF
-          IMMOWBOT_INVITE_TOKEN=${{ secrets.IMMOWBOT_INVITE_TOKEN }}
-          IMMOWBOT_AUTH_SECRET=${{ secrets.IMMOWBOT_AUTH_SECRET }}
-          EOF
-
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Pull and start Immowbot
+      - name: Pull, check database, and start Immowbot
+        env:
+          IMMOWBOT_INVITE_TOKEN: ${{ secrets.IMMOWBOT_INVITE_TOKEN }}
+          IMMOWBOT_AUTH_SECRET: ${{ secrets.IMMOWBOT_AUTH_SECRET }}
         run: |
           compose=(docker compose -f docker-compose.yml -f docker-compose.deploy.yml)
           "${compose[@]}" pull app
+          "${compose[@]}" run --rm --no-deps -T --entrypoint python app - < scripts/check_deploy_database.py
           "${compose[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 app
 
       - name: Verify the deployed revision and Rent bundle
