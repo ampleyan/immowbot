@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import Duplicates from './Duplicates.vue'
+import NotificationSettings from '../components/NotificationSettings.vue'
 import Settings from './Settings.vue'
 import Users from './Users.vue'
 
@@ -10,10 +11,15 @@ const props = defineProps({
   initialSection: { type: String, default: 'tools' },
 })
 
-const section = ref(props.initialSection === 'settings' && props.isAdmin ? 'settings' : 'tools')
+function resolve(initialSection, isAdmin) {
+  if (initialSection === 'notifications') return 'notifications'
+  return initialSection === 'settings' && isAdmin ? 'settings' : 'tools'
+}
+
+const section = ref(resolve(props.initialSection, props.isAdmin))
 
 watch(() => [props.initialSection, props.isAdmin], ([initialSection, isAdmin]) => {
-  section.value = initialSection === 'settings' && isAdmin ? 'settings' : 'tools'
+  section.value = resolve(initialSection, isAdmin)
 })
 </script>
 
@@ -28,6 +34,14 @@ watch(() => [props.initialSection, props.isAdmin], ([initialSection, isAdmin]) =
         :aria-selected="section === 'tools'"
         @click="section = 'tools'"
       >Duplicates</button>
+      <button
+        class="status-option"
+        :class="{ active: section === 'notifications' }"
+        type="button"
+        role="tab"
+        :aria-selected="section === 'notifications'"
+        @click="section = 'notifications'"
+      >Notifications</button>
       <button
         v-if="isAdmin"
         class="status-option"
@@ -48,6 +62,7 @@ watch(() => [props.initialSection, props.isAdmin], ([initialSection, isAdmin]) =
       >Users</button>
     </div>
     <Duplicates v-if="section === 'tools'" :collection-state="collectionState" />
+    <NotificationSettings v-else-if="section === 'notifications'" />
     <Users v-else-if="isAdmin && section === 'users'" />
     <Settings v-else-if="isAdmin" />
   </div>

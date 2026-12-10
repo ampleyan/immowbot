@@ -22,7 +22,7 @@ defineProps({
           <ul>
             <li><strong>Alerts tab</strong> — new matches shown as scored cards with inline detail panel</li>
             <li><strong>Score circle</strong> — score shown as circle overlay on listing photo (green ≥80, yellow 60–79, red &lt;60)</li>
-            <li><strong>Translate selected</strong> — select listings and translate descriptions on demand; progress shown in sidebar</li>
+            <li><strong>Translate selected</strong> — select listings and translate descriptions on demand; progress shown on the page</li>
             <li><strong>New score bonuses</strong> — parking (+5), price/m² vs postcode avg (+0–10), price reduced (+5), fresh listing (+5), stale listing (−5), tenant (−10), high charges (up to −10)</li>
             <li><strong>New filters</strong> — score range, price range, construction year, max monthly charges, has parking, owner-occupied</li>
             <li><strong>Card badges</strong> — ↓ price reduced, tenant in place, €X/mo charges, 🅿 parking, floor in specs</li>
@@ -34,12 +34,11 @@ defineProps({
         <section class="help-section">
           <h3>Interface guide</h3>
 
-          <h4>Sidebar</h4>
+          <h4>Search settings</h4>
           <ul>
-            <li><strong>Search config</strong> — postcodes, price, surface, bedrooms, EPC, portals, scrape mode. Save to apply.</li>
-            <li><strong>Purchase feasibility</strong> — income and loan parameters for affordability estimate on each card.</li>
-            <li><strong>Commute</strong> — JSON array of destinations; travel times shown per listing.</li>
-            <li><strong>Collection</strong> — start/stop scraping. Progress and translation shown live.</li>
+            <li>Open <strong>Search settings</strong> from the Buy or Rent tab row. <strong>Save</strong> keeps your changes; <strong>Save and run search</strong> also starts a search.</li>
+            <li><strong>Filters</strong> — postcodes, budget, property, energy and ranking. <strong>Sources</strong> — portals, pages and collection options.</li>
+            <li><strong>Schedule and alerts</strong> — search automatically every day or every 2 days. New matches go to Alerts, and to Telegram once you add your chat ID under Manage → Notifications.</li>
           </ul>
 
           <h4>Active tab</h4>
@@ -52,9 +51,9 @@ defineProps({
             <li>Arrow keys navigate between cards when a panel is open.</li>
           </ul>
 
-          <h4>Alerts tab</h4>
+          <h4>Alerts</h4>
           <ul>
-            <li>Shows new listing matches since last cleared. Badge count on tab.</li>
+            <li>Shows new listing matches since last cleared. The badge in the header shows how many are unread.</li>
             <li>Click a card to open its detail panel.</li>
             <li><strong>Clear all</strong> marks alerts as read — cleared alerts never reappear.</li>
           </ul>

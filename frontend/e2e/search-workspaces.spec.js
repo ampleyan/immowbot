@@ -12,6 +12,14 @@ test('Buy and Rent use separate settings and only run after save succeeds', asyn
     const rent = url.searchParams.get('transaction') === 'rent'
     if (url.pathname === '/api/runs/stream') return route.abort()
     if (url.pathname === '/api/auth/me') return route.fulfill({ json: { username: 'test' } })
+    if (url.pathname === '/api/notifications') return route.fulfill({ json: { telegram_available: false, telegram_chat_id: '' } })
+    if (url.pathname === '/api/automation') {
+      if (method === 'PUT') {
+        calls.push([rent ? 'rent' : 'buy', 'schedule'])
+        return route.fulfill({ json: route.request().postDataJSON() })
+      }
+      return route.fulfill({ json: { enabled: false, interval_days: 1, run_at: '08:00', last_run_at: null, next_run_at: null } })
+    }
     if (url.pathname === '/api/config') {
       if (method === 'PUT') {
         calls.push([rent ? 'rent' : 'buy', 'save', route.request().postDataJSON().max_price])
@@ -28,34 +36,33 @@ test('Buy and Rent use separate settings and only run after save succeeds', asyn
     return route.fulfill({ json: [] })
   })
   await page.goto('/active')
-  await page.getByRole('button', { name: 'Buy search settings', exact: true }).click()
+  await page.getByRole('navigation', { name: 'Buy workspace' }).getByRole('button', { name: 'Search settings' }).click()
   const buy = page.getByRole('dialog', { name: 'Buy search settings' })
-  const runBuy = buy.getByRole('button', { name: 'Save and run Buy search' })
+  const runBuy = buy.getByRole('button', { name: 'Save and run search' })
   await runBuy.click()
   await expect(buy.getByRole('alert')).toContainText('Check the buy budget.')
   expect(calls).toEqual([['buy', 'save', 350000]])
   rejectBuy = false
   await runBuy.click()
-  await expect(buy.getByRole('status')).toContainText('Buy search started.')
-  await buy.getByRole('button', { name: 'Close menu' }).click()
+  await expect(buy).toBeHidden()
   await page.getByRole('navigation', { name: 'Home and workspaces' }).getByRole('link', { name: 'Rent', exact: true }).click()
-  await page.getByRole('link', { name: 'Rent search settings' }).click()
+  await page.getByRole('navigation', { name: 'Rent workspace' }).getByRole('link', { name: 'Search settings' }).click()
   const rent = page.getByRole('dialog', { name: 'Rent search settings' })
   await rent.getByRole('spinbutton', { name: 'Min monthly rent (€)' }).fill('750')
   await rent.getByRole('spinbutton', { name: 'Max monthly rent (€)' }).fill('1300')
   await rent.getByRole('spinbutton', { name: 'Max living area (m²)' }).fill('90')
   await rent.getByRole('checkbox', { name: 'Studios', exact: true }).check()
-  await rent.getByText('Energy rating and search depth').click()
   await rent.getByRole('checkbox', { name: 'B', exact: true }).check()
+  await rent.getByRole('tab', { name: 'Sources' }).click()
   await rent.getByRole('spinbutton', { name: 'Pages per source search' }).fill('3')
-  await rent.getByRole('button', { name: 'Save and run Rent search' }).click()
+  await rent.getByRole('button', { name: 'Save and run search' }).click()
   await expect(rent).toBeHidden()
   await expect(page.getByText('Rent search accepted. Waiting for the first progress update…')).toBeVisible()
   expect(savedRent).toMatchObject({ min_price: 750, max_price: 1300, max_surface_area: 90, property_types: ['apartment', 'studio'], epc_labels: ['B'], max_pages: 3 })
-  expect(calls).toEqual([['buy', 'save', 350000], ['buy', 'save', 350000], ['buy', 'run'], ['rent', 'save', 1300], ['rent', 'run']])
+  expect(calls).toEqual([['buy', 'save', 350000], ['buy', 'save', 350000], ['buy', 'schedule'], ['buy', 'run'], ['rent', 'save', 1300], ['rent', 'schedule'], ['rent', 'run']])
 })
 
-test('mobile Rent header logs out and returns to sign in', async ({ page }) => {
+test('mobile account menu logs out and returns to sign in', async ({ page }) => {
   let signedIn = true
   let logoutAttempts = 0
 
@@ -78,6 +85,7 @@ test('mobile Rent header logs out and returns to sign in', async ({ page }) => {
   })
 
   await page.goto('/rent')
+  await page.getByLabel('Account menu').click()
   const logout = page.getByRole('button', { name: 'Log out', exact: true })
   await logout.click()
   await expect(page.getByText('Could not log out. Try again.')).toBeVisible()
@@ -154,7 +162,7 @@ test('Rent shows queued and running progress even when event streaming is unavai
   })
 
   await page.goto('/rent')
-  await page.getByRole('button', { name: 'Start Rent search' }).click()
+  await page.getByRole('button', { name: 'Run search' }).click()
   await expect(page.getByText('Position 2 in queue')).toBeVisible()
   phase = 'scraping'
   await expect(page.getByText('12 checked')).toBeVisible()

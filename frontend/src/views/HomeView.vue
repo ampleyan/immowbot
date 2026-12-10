@@ -2,166 +2,166 @@
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api.js'
 
-type BriefSummary = {
-  active_count: number
-  new_count: number
-  changed_count: number
-  follow_up_count: number
-  review_count: number
-  unread_alert_count: number
+type Automation = { enabled: boolean; interval_days: number; run_at: string; next_run_at: string | null; last_run_at: string | null }
+type LastRun = { status: string; finished_at: string | null; new_matches: number | null }
+type Workspace = {
+  active_count: number; new_count: number; changed_count: number; follow_up_count: number; review_count: number
+  automation: Automation; last_run: LastRun | null
 }
+type Today = { unread_alert_count: number; workspaces: { sale: Workspace; rent: Workspace } }
 
-const dashboardApi = api as { getBriefSummary: () => Promise<BriefSummary> }
+const todayApi = api as { getToday: () => Promise<Today> }
 
-const props = withDefaults(defineProps<{
-  collectionState?: { alive?: boolean }
-}>(), {
+const props = withDefaults(defineProps<{ collectionState?: { alive?: boolean } }>(), {
   collectionState: () => ({ alive: false }),
 })
 
-const summary = ref<BriefSummary | null>(null)
+const today = ref<Today | null>(null)
 const loading = ref(true)
 const error = ref('')
 
-const reviewCount = computed(() => summary.value?.review_count ?? 0)
-const unreadAlertCount = computed(() => summary.value?.unread_alert_count ?? 0)
-const runLabel = computed(() => props.collectionState.alive ? 'Collection is running' : 'Ready for a new search')
+const panels = computed(() => {
+  const data = today.value
+  if (!data?.workspaces) return []
+  return [
+    {
+      key: 'sale', name: 'Buy', workspace: data.workspaces.sale, open: '/active', settings: '/active?settings=open',
+      links: [
+        { label: 'Changed', count: data.workspaces.sale.changed_count, to: '/active?triage=changed' },
+        { label: 'Follow-ups due', count: data.workspaces.sale.follow_up_count, to: '/active?triage=follow-up' },
+        { label: 'To review', count: data.workspaces.sale.review_count, to: '/active?sort=score' },
+      ],
+      newTo: '/active?triage=new',
+    },
+    {
+      key: 'rent', name: 'Rent', workspace: data.workspaces.rent, open: '/rent', settings: '/rent?settings=open',
+      links: [
+        { label: 'Follow-ups due', count: data.workspaces.rent.follow_up_count, to: '/rent-pipeline' },
+        { label: 'To review', count: data.workspaces.rent.review_count, to: '/rent' },
+      ],
+      newTo: '/rent',
+    },
+  ]
+})
 
-const actionCards = computed(() => [
-  { key: 'new', label: 'New today', count: summary.value?.new_count ?? 0, href: '/active?triage=new', action: 'Review new' },
-  { key: 'changed', label: 'Changed', count: summary.value?.changed_count ?? 0, href: '/active?triage=changed', action: 'Review changes' },
-  { key: 'follow-up', label: 'Follow-ups', count: summary.value?.follow_up_count ?? 0, href: '/active?triage=follow-up', action: 'Open follow-ups' },
-  { key: 'review', label: 'To review', count: reviewCount.value, href: '/active?sort=score', action: 'Open review queue' },
-])
+function when(value: string | null) {
+  return value ? new Date(value).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : ''
+}
 
-async function loadDashboard() {
+function schedule(a: Automation) {
+  if (!a.enabled) return 'Automatic search is off.'
+  const every = a.interval_days === 1 ? 'every day' : 'every 2 days'
+  const next = a.next_run_at && new Date(a.next_run_at).getTime() > Date.now() ? `Next run ${when(a.next_run_at)}.` : 'Next run is due now.'
+  return `Searches ${every} at ${a.run_at}. ${next}`
+}
+
+function lastRun(run: LastRun | null) {
+  if (!run) return 'No search has finished yet.'
+  const at = when(run.finished_at)
+  if (run.status === 'error') return `The last search failed (${at}).`
+  if (run.status === 'cancelled') return `The last search was stopped (${at}).`
+  const found = run.new_matches ?? 0
+  return `Last search found ${found} new ${found === 1 ? 'match' : 'matches'} (${at}).`
+}
+
+async function load() {
   loading.value = true
   error.value = ''
   try {
-    summary.value = await dashboardApi.getBriefSummary()
-  } catch (loadError: unknown) {
-    error.value = loadError instanceof Error ? loadError.message : 'Could not load your property brief.'
+    today.value = await todayApi.getToday()
+  } catch {
+    error.value = 'Could not load today’s summary.'
   } finally {
     loading.value = false
   }
 }
 
-onMounted(loadDashboard)
+onMounted(load)
 </script>
 
 <template>
-  <main class="home-dashboard">
-    <header class="home-hero">
-      <div>
-        <h1>Find your next home</h1>
-        <p class="home-intro">A focused view of the listings that changed, arrived, or need a follow-up.</p>
-      </div>
-      <div :class="['home-run-status', { running: collectionState.alive }]" role="status">
-        <span class="home-status-dot" aria-hidden="true" />
-        <span>{{ runLabel }}</span>
+  <main class="today">
+    <header class="today-header">
+      <h1>Today</h1>
+      <div :class="['today-run', { running: props.collectionState.alive }]" role="status">
+        <span class="today-run-dot" aria-hidden="true" />
+        {{ props.collectionState.alive ? 'A search is running' : 'No search running' }}
       </div>
     </header>
 
-    <section class="home-search-choices" aria-label="Choose a property search">
-      <RouterLink to="/active"><strong>Buy a home</strong><span>Browse properties for sale</span></RouterLink>
-      <RouterLink to="/rent"><strong>Rent a home</strong><span>Browse rentals by monthly budget</span></RouterLink>
-    </section>
-    <h2 class="home-buy-heading">Buying overview</h2>
-
-    <div v-if="error" class="home-error" role="alert">{{ error }}</div>
-
-    <div v-if="loading" class="home-loading" role="status" aria-live="polite">
-      <span class="home-loading-spinner" aria-hidden="true" />
-      <span>Loading your property stats…</span>
+    <div v-if="error" class="home-error" role="alert">
+      {{ error }} <button type="button" class="btn btn-secondary" @click="load">Try again</button>
     </div>
+    <p v-else-if="loading" class="today-loading" role="status">Loading…</p>
 
-    <section class="home-summary" aria-label="Property summary">
-      <div class="home-summary-total">
-        <span class="home-summary-value">{{ loading || error ? '—' : summary?.active_count ?? 0 }}</span>
-        <span class="home-summary-label">active properties</span>
+    <template v-else-if="today">
+      <section class="today-alerts" aria-label="Alerts">
+        <p class="today-alerts-count">{{ today.unread_alert_count }}</p>
+        <p class="today-alerts-text">
+          <strong>{{ today.unread_alert_count === 1 ? 'unread alert' : 'unread alerts' }}</strong>
+          <span>{{ today.unread_alert_count ? 'New matches and price changes are waiting.' : 'Nothing new since you last looked.' }}</span>
+        </p>
+        <RouterLink class="today-alerts-link" to="/alerts">Open alerts</RouterLink>
+      </section>
+
+      <div class="today-panels">
+        <section v-for="panel in panels" :key="panel.key" :class="['today-panel', `today-panel-${panel.key}`]" :aria-label="`${panel.name} workspace`">
+          <header>
+            <h2>{{ panel.name }}</h2>
+            <RouterLink :to="panel.open">Open {{ panel.name.toLowerCase() }} listings</RouterLink>
+          </header>
+          <RouterLink class="today-new" :to="panel.newTo">
+            <span class="today-new-count">{{ panel.workspace.new_count }}</span>
+            <span>new in the last 24 hours<br /><small>{{ panel.workspace.active_count }} active in total</small></span>
+          </RouterLink>
+          <ul class="today-links">
+            <li v-for="item in panel.links" :key="item.label">
+              <RouterLink :to="item.to"><span>{{ item.label }}</span><strong>{{ item.count }}</strong></RouterLink>
+            </li>
+          </ul>
+          <p class="today-schedule">{{ schedule(panel.workspace.automation) }}
+            <RouterLink v-if="!panel.workspace.automation.enabled" :to="panel.settings">Set up</RouterLink>
+          </p>
+          <p class="today-last">{{ lastRun(panel.workspace.last_run) }}</p>
+        </section>
       </div>
-      <RouterLink class="home-summary-link" to="/active">Open all listings</RouterLink>
-    </section>
-
-    <section class="home-actions" aria-label="Triage actions">
-      <article v-for="card in actionCards" :key="card.key" class="home-action-card" :class="`home-action-${card.key}`">
-        <div class="home-action-topline">
-          <span class="home-action-label"><span class="home-action-marker" aria-hidden="true" />{{ card.label }}</span>
-          <span class="home-action-count">{{ loading || error ? '—' : card.count }}</span>
-        </div>
-        <RouterLink class="home-action-link" :to="card.href">{{ card.action }} <span aria-hidden="true">→</span></RouterLink>
-      </article>
-    </section>
-
-    <section class="home-next-step">
-      <div>
-        <h2 v-if="error">Your review queue is unavailable</h2>
-        <h2 v-else>{{ reviewCount ? `${reviewCount} properties are waiting for your decision` : 'Your review queue is clear' }}</h2>
-        <p v-if="error">The property summary could not be loaded. Try again to see your latest counts.</p>
-        <p v-else-if="reviewCount">Start with the highest-priority listings, then move them into your buying pipeline.</p>
-        <p v-else>Run a new collection or check your follow-ups to keep momentum.</p>
-      </div>
-      <button v-if="error" class="home-primary-action" type="button" @click="loadDashboard">Try again</button>
-      <RouterLink v-else class="home-primary-action" :to="reviewCount ? '/active?sort=score' : '/active'">{{ reviewCount ? 'Start reviewing' : 'View listings' }}</RouterLink>
-    </section>
-
-    <section class="home-footer-row">
-      <div class="home-footer-note">
-        <span class="home-footer-number">{{ unreadAlertCount }}</span>
-        <span><strong>{{ unreadAlertCount ? 'unread alerts' : 'No unread alerts' }}</strong><br />Changes worth checking are collected here.</span>
-      </div>
-      <RouterLink class="home-secondary-action" to="/alerts">Open alerts</RouterLink>
-    </section>
+    </template>
   </main>
 </template>
 
 <style scoped>
-.home-dashboard { max-width: 1120px; margin: 0 auto; padding: 0.5rem 0 2rem; }
-.home-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 2rem; padding: 1.25rem 0 2rem; }
-.home-hero h1 { max-width: 620px; color: #101828; font-size: clamp(1.6rem, 2.4vw, 2rem); line-height: 1.15; letter-spacing: -0.025em; font-weight: 700; }
-.home-intro { max-width: 560px; color: #667085; font-size: 1rem; line-height: 1.55; margin-top: 0.9rem; }
-.home-run-status { display: inline-flex; align-items: center; gap: 0.5rem; flex-shrink: 0; color: #475467; background: #fff; border: 1px solid #e4e7ec; border-radius: 999px; padding: 0.55rem 0.8rem; font-size: 0.78rem; }
-.home-run-status.running { color: #047857; border-color: #a7f3d0; background: #ecfdf3; }
-.home-status-dot { width: 0.5rem; height: 0.5rem; background: #98a2b3; border-radius: 50%; }
-.running .home-status-dot { background: #10b981; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.14); }
-.home-error { color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
-.home-loading { display: flex; align-items: center; gap: 0.55rem; color: #667085; font-size: 0.82rem; padding: 0.15rem 0 0.65rem; }
-.home-loading-spinner { width: 0.95rem; height: 0.95rem; flex: 0 0 auto; border: 2px solid #F0C4D8; border-top-color: #E83E8C; border-radius: 50%; animation: home-loading-spin 0.75s linear infinite; }
-@keyframes home-loading-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .home-loading-spinner { animation: none; border-top-color: #F0C4D8; border-right-color: #E83E8C; } }
-.home-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid #e4e7ec; border-bottom: 1px solid #e4e7ec; padding: 1rem 0; }
-.home-summary-total { display: flex; align-items: baseline; gap: 0.55rem; }
-.home-summary-value { color: #101828; font-size: 1.55rem; font-weight: 700; letter-spacing: -0.03em; }
-.home-summary-label { color: #667085; font-size: 0.85rem; }
-.home-summary-link, .home-action-link, .home-secondary-action { color: #b02a6f; font-size: 0.8rem; font-weight: 700; text-decoration: none; }
-.home-summary-link:hover, .home-action-link:hover, .home-secondary-action:hover { color: #8e2058; text-decoration: underline; }
-.home-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin: 1rem 0 2rem; }
-.home-action-card { min-height: 132px; display: flex; flex-direction: column; justify-content: space-between; background: #fff; border: 1px solid #e4e7ec; border-radius: 12px; padding: 1rem; }
-.home-action-topline { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
-.home-action-label { display: inline-flex; align-items: center; gap: 0.45rem; color: #667085; font-size: 0.78rem; font-weight: 600; }
-.home-action-marker { width: 0.45rem; height: 0.45rem; border-radius: 50%; background: #E83E8C; }
-.home-action-changed .home-action-marker { background: #DC6803; }
-.home-action-follow-up .home-action-marker { background: #2563EB; }
-.home-action-review .home-action-marker { background: #667085; }
-.home-action-count { color: #101828; font-size: 2rem; font-weight: 700; line-height: 1; }
-.home-action-link { align-self: flex-start; }
-.home-next-step { display: flex; justify-content: space-between; align-items: center; gap: 2rem; background: #4a102a; color: #fff; border-radius: 10px; padding: 1.5rem 1.75rem; }
-.home-next-step h2 { max-width: 600px; font-size: 1.3rem; line-height: 1.2; letter-spacing: -0.02em; }
-.home-next-step p { color: rgba(255,255,255,0.78); font-size: 0.85rem; line-height: 1.5; margin-top: 0.45rem; }
-.home-primary-action { flex-shrink: 0; border: 0; color: #fff; background: #E83E8C; border-radius: 7px; padding: 0.7rem 1rem; font-family: inherit; font-size: 0.8rem; font-weight: 700; text-decoration: none; cursor: pointer; }
-.home-primary-action:hover { background: #D63384; }
-.home-primary-action:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.home-footer-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem 0; }
-.home-footer-note { display: flex; align-items: center; gap: 0.75rem; color: #667085; font-size: 0.78rem; line-height: 1.45; }
-.home-footer-note strong { color: #344054; }
-.home-footer-number { color: #101828; font-size: 1.4rem; font-weight: 700; }
+.today { max-width: 1040px; margin: 0 auto; padding: .5rem 0 2rem; }
+.today-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0; }
+.today-header h1 { font-size: 1.75rem; letter-spacing: -.02em; }
+.today-run { display: inline-flex; align-items: center; gap: .5rem; padding: .4rem .8rem; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--text-1b); }
+.today-run.running { border-color: #a7f3d0; background: #ecfdf3; color: #047857; }
+.today-run-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--text-3); }
+.running .today-run-dot { background: #10b981; }
+.today-loading { color: var(--text-2); }
+.today-alerts { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; padding: 1.1rem 1.4rem; margin-bottom: 1rem; background: #4a102a; color: #fff; border-radius: var(--radius-lg); }
+.today-alerts-count { font-size: 3rem; font-weight: 700; line-height: 1; letter-spacing: -.03em; }
+.today-alerts-text { display: grid; gap: .15rem; }
+.today-alerts-text span { color: rgba(255,255,255,.78); }
+.today-alerts-link { padding: .65rem 1rem; border-radius: var(--radius-sm); background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+.today-alerts-link:hover { background: #D63384; }
+.today-alerts-link:focus-visible, .today a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.today-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.today-panel { display: grid; align-content: start; gap: .85rem; padding: 1.1rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.today-panel header { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.today-panel h2 { font-size: 1.2rem; }
+.today-panel a { color: #b02a6f; font-weight: 600; }
+.today-new { display: flex; align-items: center; gap: .9rem; padding: .8rem 1rem; border-radius: var(--radius-md); background: #FDECF4; color: var(--ink) !important; text-decoration: none; }
+.today-new small { color: var(--text-2); font-weight: 400; }
+.today-new-count { font-size: 2.4rem; font-weight: 700; line-height: 1; }
+.today-links { list-style: none; display: grid; margin: 0; padding: 0; }
+.today-links a { display: flex; justify-content: space-between; padding: .55rem 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; font-weight: 400; }
+.today-links a:hover span { text-decoration: underline; }
+.today-schedule, .today-last { color: var(--text-1b); }
+.today-last { color: var(--text-2); }
+.home-error { padding: .75rem 1rem; border: 1px solid #fecdca; border-radius: var(--radius-md); background: #fef3f2; color: #b42318; }
 @media (max-width: 760px) {
-  .home-hero { flex-direction: column; gap: 1rem; }
-  .home-actions { grid-template-columns: repeat(2, 1fr); }
-  .home-next-step { align-items: flex-start; flex-direction: column; }
-}
-@media (max-width: 460px) {
-  .home-actions { grid-template-columns: 1fr; }
-  .home-summary, .home-footer-row { align-items: flex-start; flex-direction: column; }
+  .today-panels { grid-template-columns: 1fr; }
+  .today-alerts { grid-template-columns: auto 1fr; }
+  .today-alerts-link { grid-column: 1 / -1; text-align: center; min-height: 44px; display: flex; align-items: center; justify-content: center; }
 }
 </style>

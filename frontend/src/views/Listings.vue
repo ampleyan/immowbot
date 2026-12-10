@@ -365,7 +365,7 @@ function handleKeyboard(event) {
     </div>
 
     <LoadingSpinner v-if="listingsLoading && !listings.length" label="Loading listings" />
-    <div v-if="!listings.length && !listingsLoading && !listingsError" class="empty">{{ rental ? (collectionState.alive ? 'Matching rentals will appear here as they are saved.' : 'No rentals yet. Run a rent search above.') : 'No listings yet. Run a search from the sidebar.' }}</div>
+    <div v-if="!listings.length && !listingsLoading && !listingsError" class="empty">{{ rental ? (collectionState.alive ? 'Matching rentals will appear here as they are saved.' : 'No rentals yet. Choose Run search above, or open Search settings to set filters first.') : 'No listings yet. Open Search settings and choose Save and run search.' }}</div>
 
     <template v-if="listings.length">
       <div class="show-excluded-row">

@@ -1,14 +1,13 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue'
 import { api } from '../api.js'
-import ScrapeProgress from './ScrapeProgress.vue'
-import AutomationSettings from './AutomationSettings.vue'
+import SearchSettingsDialog from './SearchSettingsDialog.vue'
 
-const { collectionState, appVersion } = defineProps({
+const { collectionState } = defineProps({
   collectionState: { type: Object, required: true },
-  appVersion: { type: String, default: '' },
 })
-const emit = defineEmits(['close-mobile'])
+const dialog = ref(null)
+const failed = ref(false)
 
 const config = ref(null)
 const saving = ref(false)
@@ -77,7 +76,7 @@ async function loadConfig() {
       loan_to_value: (c.loan_to_value ?? 0.9) * 100,
     }
   } catch {
-    saveMsg.value = 'Error: Could not load buy filters. Try again.'
+    report('Could not load Buy filters. Try again.', true)
   }
 }
 
@@ -112,11 +111,10 @@ async function saveConfig() {
       debt_service_ratio: (Number(form.value.debt_service_ratio) || 0) / 100,
       loan_to_value: (Number(form.value.loan_to_value) || 0) / 100,
     })
-    saveMsg.value = 'Buy filters saved.'
     window.dispatchEvent(new CustomEvent('search-config-updated'))
     return true
   } catch (err) {
-    saveMsg.value = 'Error: ' + searchError(err, 'Could not save buy filters.')
+    report(searchError(err, 'Could not save Buy filters.'), true)
     return false
   } finally {
     saving.value = false
@@ -132,15 +130,28 @@ function searchError(error, fallback) {
   }
 }
 
-async function startRun() {
-  if (starting.value || saving.value || collectionState.alive || collectionState.queued) return
+function report(text, isError = false) {
+  saveMsg.value = text
+  failed.value = isError
+}
+
+async function saveAll(run) {
+  if (starting.value || saving.value) return
+  report('')
+  if (!await saveConfig()) return
+  try {
+    await dialog.value.saveSchedule()
+  } catch (error) {
+    report(error.message, true)
+    return
+  }
+  if (!run) return report('Buy settings saved.')
   starting.value = true
   try {
-    if (!await saveConfig()) return
     await api.startRun()
-    saveMsg.value = 'Buy search started.'
+    dialog.value.close()
   } catch (error) {
-    saveMsg.value = 'Error: ' + searchError(error, 'Could not start the buy search.')
+    report(searchError(error, 'Could not start the Buy search.'), true)
   } finally {
     starting.value = false
   }
@@ -151,11 +162,7 @@ async function cancelRun() {
 }
 
 
-onMounted(() => {
-  loadConfig()
-  document.documentElement.classList.toggle('theme-vlaams', theme.value === 'vlaams')
-  document.documentElement.setAttribute('data-density', density.value)
-})
+onMounted(loadConfig)
 
 function loadSectionState(key, def) {
   const val = localStorage.getItem(key)
@@ -164,38 +171,25 @@ function loadSectionState(key, def) {
 
 const propertyOpen = ref(loadSectionState('sidebar-section-property', true))
 const budgetOpen = ref(loadSectionState('sidebar-section-budget', false))
-const searchOptsOpen = ref(loadSectionState('sidebar-section-search-opts', false))
 
 watch(propertyOpen, v => localStorage.setItem('sidebar-section-property', v))
 watch(budgetOpen, v => localStorage.setItem('sidebar-section-budget', v))
-watch(searchOptsOpen, v => localStorage.setItem('sidebar-section-search-opts', v))
 
-const theme = ref(localStorage.getItem('theme') || 'default')
-const density = ref(localStorage.getItem('density') || 'spacious')
-
-function toggleTheme() {
-  theme.value = theme.value === 'vlaams' ? 'default' : 'vlaams'
-  localStorage.setItem('theme', theme.value)
-  document.documentElement.classList.toggle('theme-vlaams', theme.value === 'vlaams')
-}
+defineExpose({ open: () => dialog.value.open(), close: () => dialog.value.close() })
 </script>
 
 <template>
-  <section class="sidebar">
-    <div class="sidebar-header">
-      <div class="sidebar-title-col">
-        <h2 class="sidebar-title">Buy search settings</h2>
-        <div class="sidebar-subtitle">Properties for sale</div>
-      </div>
-      <button class="sidebar-collapse-btn sidebar-mobile-close" type="button" aria-label="Close menu" @click="emit('close-mobile')">Close</button>
-    </div>
-
-    <div class="buy-settings-fields">
+  <SearchSettingsDialog
+    ref="dialog" title="Buy search settings" subtitle="Properties for sale"
+    :busy="saving || starting" :can-save="Boolean(config)" :can-run="!collectionState.alive && !collectionState.queued"
+    :message="saveMsg" :failed="failed" :progress="collectionState.alive || collectionState.queued ? collectionState : null"
+    @save="saveAll(false)" @run="saveAll(true)" @cancel="cancelRun"
+  >
+    <template #filters>
       <div v-if="!config && saveMsg" class="sidebar-section">
         <button type="button" class="btn btn-secondary" @click="loadConfig">Retry loading filters</button>
       </div>
-
-    <div class="sidebar-section">
+      <div class="sidebar-section">
       <h3 class="search-settings-section">Core filters</h3>
       <div>
         <div class="buy-core-filters">
@@ -207,7 +201,7 @@ function toggleTheme() {
           </label>
         </div>
 
-        <button class="sidebar-subgroup-toggle" @click="propertyOpen = !propertyOpen">
+        <button type="button" class="sidebar-subgroup-toggle" @click="propertyOpen = !propertyOpen">
           Property <span>{{ propertyOpen ? '▲' : '▼' }}</span>
         </button>
         <div v-if="propertyOpen" class="sidebar-subgroup-body">
@@ -245,7 +239,7 @@ function toggleTheme() {
           </div>
         </div>
 
-        <button class="sidebar-subgroup-toggle" @click="budgetOpen = !budgetOpen">
+        <button type="button" class="sidebar-subgroup-toggle" @click="budgetOpen = !budgetOpen">
           Energy and ranking <span>{{ budgetOpen ? '▲' : '▼' }}</span>
         </button>
         <div v-if="budgetOpen" class="sidebar-subgroup-body">
@@ -267,11 +261,13 @@ function toggleTheme() {
           </div>
           <div class="score-weight-total">Total: {{ Object.values(form.score_weights).reduce((sum, value) => sum + Number(value || 0), 0) }}% (must equal 100%)</div>
         </div>
-
-        <button class="sidebar-subgroup-toggle" @click="searchOptsOpen = !searchOptsOpen">
-          Search options <span>{{ searchOptsOpen ? '▲' : '▼' }}</span>
-        </button>
-        <div v-if="searchOptsOpen" class="sidebar-subgroup-body">
+      </div>
+      </div>
+    </template>
+    <template #sources>
+      <div class="sidebar-section">
+        <h3 class="search-settings-section">Portals and collection</h3>
+        <div class="sidebar-subgroup-body">
           <label>Portals</label>
           <div class="checkbox-group">
             <label v-for="p in ALL_PORTALS" :key="p">
@@ -299,33 +295,7 @@ function toggleTheme() {
             Include under option
           </label>
         </div>
-
       </div>
-    </div>
-
-    <div class="sidebar-section sidebar-theme-section">
-      <div class="sidebar-flag-wrap">
-        <button :class="['sidebar-theme-btn', { active: theme === 'vlaams' }]" type="button" :title="theme === 'vlaams' ? 'Switch to default theme' : 'Switch to Vlaams theme'" @click="toggleTheme">
-          <img src="https://p7.hiclipart.com/preview/674/441/226/flemish-region-the-lion-of-flanders-flag-of-flanders-de-vlaamse-leeuw-t-shirt.jpg" alt="Vlaams theme" class="sidebar-theme-icon" />
-        </button>
-        <span v-if="appVersion" class="sidebar-version-over">v{{ appVersion }}</span>
-      </div>
-
-    </div>
-    </div>
-
-    <div class="sidebar-section">
-      <AutomationSettings />
-    </div>
-
-    <div class="sidebar-section sidebar-action-row-section">
-      <div class="sidebar-action-row">
-        <button type="button" class="btn btn-secondary" :disabled="!config || saving || starting" @click="saveConfig">Save buy filters</button>
-        <button type="button" class="btn btn-primary" :disabled="!config || saving || starting || collectionState.alive || collectionState.queued" @click="startRun">{{ starting ? 'Starting…' : 'Save and run Buy search' }}</button>
-      </div>
-      <p v-if="saveMsg" class="sidebar-save-msg" :role="saveMsg.startsWith('Error') ? 'alert' : 'status'">{{ saveMsg }}</p>
-      <ScrapeProgress :state="collectionState" compact @cancel="cancelRun" />
-    </div>
-
-  </section>
+    </template>
+  </SearchSettingsDialog>
 </template>

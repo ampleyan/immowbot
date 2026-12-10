@@ -65,7 +65,7 @@ components:
 
 **Creative North Star: "The Buyer's Command Desk"**
 
-Immowbot's interface is a compact, practical workspace for managing a property search. A dark burgundy configuration rail holds search criteria and collection controls beside a light, neutral work area for reviewing listings. DM Sans and small, consistent labels keep the dense information legible; vivid pink marks the active path and primary actions.
+Immowbot's interface is a compact, practical workspace for managing a property search. A white header with burgundy text holds workspace navigation, and a tabbed Search settings dialog holds search criteria, sources and the automatic-search schedule above a light, neutral work area for reviewing listings. DM Sans and small, consistent labels keep the dense information legible; vivid pink marks the active path and primary actions.
 
 The overall feel is calm and reassuring, without the stiffness of a generic corporate dashboard. Listing photographs and information remain the focus. The optional Vlaams theme uses near-black surfaces with Flemish gold accents while preserving the same layout and interaction patterns.
 
@@ -77,7 +77,7 @@ The overall feel is calm and reassuring, without the stiffness of a generic corp
 
 ## Colors
 
-The default theme pairs cool gray work surfaces with a vivid pink accent and a dark burgundy configuration rail; a separate dark theme uses gold for emphasis.
+The default theme pairs cool gray work surfaces with a vivid pink accent and burgundy header text; a separate dark theme uses gold for emphasis.
 
 ### Primary
 - **Vivid Pink** (#E83E8C): Primary buttons, active navigation indicators, focus accents, selected listings, and score-related emphasis.
@@ -91,7 +91,7 @@ The default theme pairs cool gray work surfaces with a vivid pink accent and a d
 - **Slate Text** (#667085): Secondary text, labels, and quiet controls.
 - **Muted Slate** (#98A2B3): Tertiary text and subdued metadata.
 - **Cool Divider** (#E4E7EC): Surface and section boundaries.
-- **Deep Burgundy** (#4A102A): Default sidebar, with a darker burgundy (#380C20) at its lower gradient stop.
+- **Deep Burgundy** (#4A102A): Header text, the Today alerts banner and dialog headings.
 - **Score Green** (#027A48): Positive score state.
 - **Score Amber** (#DC6803): Caution score state.
 - **Score Red** (#C01048): Negative score and alert state.
@@ -111,13 +111,19 @@ The default theme pairs cool gray work surfaces with a vivid pink accent and a d
 
 ### Hierarchy
 - **Headline** (600–700, sizes vary by view): Page titles and primary listing prices.
-- **Title** (600, around 1rem): Sidebar product name and section headings.
+- **Title** (600, around 1rem): Dialog titles and section headings.
 - **Body** (400, base `clamp(13px, 0.85vw, 16px)`): General interface content.
 - **Label** (500–700, commonly 0.68–0.8rem): Form labels, metadata, tabs, and compact controls.
 
 ## Layout
 
-The application fills the viewport and uses a two-part shell: a 190px scrollable configuration sidebar and a flexible main column. The main column has a horizontal tab bar and a separately scrolling content area with generous outer padding. The sidebar can collapse to a 48px icon rail. At widths below 720px, navigation and settings adapt to mobile controls, property details use a full-screen drawer, and filter and workflow layouts stack into one column. The interface favors compact repeated spacing from 0.25rem to 1.5rem; property cards use a 14px column gap on desktop.
+The application fills the viewport. A white header carries two rows: workspaces (Home, Buy, Rent) on the left with Alerts, Manage and an account menu on the right, then the tabs of the current workspace (Listings, New, Saved lists, Pipeline for Buy; Listings, Pipeline for Rent) with a **Search settings** button at the end. The account menu holds Help, the theme switch and Log out. Below 720px the workspace links and Alerts move to a fixed bottom bar and the header shows the product name.
+
+**Home is "Today"**: unread alerts lead, followed by one panel per workspace with new listings, a short list of counts, the automatic-search schedule and the last result.
+
+**Search settings** is one dialog for both Buy and Rent with three tabs: Filters, Sources, and Schedule and alerts. One footer offers Save and Save and run search. On phones it fills the screen. Telegram setup lives in Manage → Notifications because it belongs to the person, not a workspace.
+
+**Tokens and type.** Colour, radius and chrome tokens are CSS custom properties at the top of `frontend/src/style.css` (`--ink`, `--text-2`, `--line`, `--accent`, `--burgundy`, `--gold`, `--chrome-*`). The Vlaams theme overrides the `--chrome-*` set. New work uses tokens; older rules still contain literals and can be migrated as they are touched. The base size is `clamp(15px, 0.9vw + 6px, 17px)` and no text is set below 0.8rem (about 12px).
 
 ## Elevation & Depth
 
@@ -139,7 +145,7 @@ Controls and surfaces use modest rounded corners, usually 4–12px; login and mo
 - **Primary:** Vivid pink fill with white text; standard padding is `0.35rem 0.85rem`.
 - **Hover / Focus:** Primary hover darkens to deep pink. Keyboard focus uses a visible pink outline where specified.
 - **Secondary / Ghost / Danger:** Secondary buttons use a white fill and gray border; ghost buttons stay transparent until hover; destructive actions use a pale red fill and red text.
-- **Sidebar actions:** Primary actions use the same pink; secondary actions use a darker burgundy surface.
+- **Dialog actions:** Save and run search is the one pink primary action; Save is secondary. Search settings in the tab row is an outlined secondary button.
 
 ### Chips
 - **Style:** Filter chips use a pale pink fill, dark wine text, and pill corners.
@@ -153,14 +159,14 @@ Controls and surfaces use modest rounded corners, usually 4–12px; login and mo
 - **Internal Padding:** Listing rows use about `0.55rem 0.875rem`; metric cards use about `0.875rem 1.25rem`.
 
 ### Inputs / Fields
-- **Style:** White fields with cool gray borders and 6–8px corners in the main content. Sidebar search fields are transparent with a bottom rule.
+- **Style:** White fields with cool gray borders and 6–8px corners in the main content. Search settings fields use white fields with burgundy-tinted borders.
 - **Focus:** Pink border or underline; some fields add a subtle pink focus ring.
 - **Error / Disabled:** Errors use red text and pale red surfaces; disabled actions reduce opacity and use a not-allowed cursor.
 
 ### Navigation
 - **Style:** White horizontal tab bar with medium-weight DM Sans labels, quiet gray inactive text, and a pink underline for the active tab.
 - **Hover / Active:** Hover raises text contrast; active navigation uses ink text and a 2px pink bottom border.
-- **Mobile:** A menu control exposes sidebar settings; the tab row remains the main route navigation.
+- **Mobile:** A fixed bottom bar (Home, Buy, Rent, Alerts) replaces the header workspace links; the tab row stays under the header and Search settings opens full screen.
 
 ### Property Listing
 The signature review unit combines a property photo, score badge, price, address, key specifications, source and status badges, and compact actions. The card expands into detailed review content while keeping selection and workflow state visible.
@@ -170,7 +176,7 @@ The signature review unit combines a property photo, score badge, price, address
 ### Do:
 - **Do** keep listing information easy to scan in compact, repeated rows.
 - **Do** use vivid pink for primary and active states in the default theme.
-- **Do** preserve clear contrast between the burgundy configuration rail and the neutral work surface.
+- **Do** preserve clear contrast between burgundy chrome text and the white header, and between pink actions and their surroundings.
 - **Do** use score colors consistently: green for positive, amber for caution, red for negative.
 - **Do** let property photography and listing facts carry the visual weight.
 

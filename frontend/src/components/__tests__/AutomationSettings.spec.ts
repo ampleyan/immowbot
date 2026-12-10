@@ -1,51 +1,49 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import AutomationSettings from '../AutomationSettings.vue'
 import { api } from '../../api.js'
 
-function mockApi(available = true) {
-  vi.spyOn(api, 'getAutomation').mockResolvedValue({ enabled: false, interval_days: 1, run_at: '08:00', last_run_at: null })
-  vi.spyOn(api, 'getNotifications').mockResolvedValue({ telegram_available: available, telegram_chat_id: '' })
-  return {
-    saveAutomation: vi.spyOn(api, 'saveAutomation').mockResolvedValue({}),
-    saveNotifications: vi.spyOn(api, 'saveNotifications').mockResolvedValue({}),
-    testNotifications: vi.spyOn(api, 'testNotifications').mockResolvedValue({ ok: true }),
-  }
+const RouterLink = { template: '<a :href="to"><slot /></a>', props: ['to'] }
+
+function mockApi(overrides = {}, chatId = '') {
+  vi.spyOn(api, 'getAutomation').mockResolvedValue({ enabled: false, interval_days: 1, run_at: '08:00', last_run_at: null, next_run_at: null, ...overrides })
+  vi.spyOn(api, 'getNotifications').mockResolvedValue({ telegram_available: true, telegram_chat_id: chatId })
+  return vi.spyOn(api, 'saveAutomation').mockResolvedValue({})
 }
 
-describe('AutomationSettings', () => {
-  it('saves a Rent schedule and Telegram chat ID', async () => {
-    const calls = mockApi()
-    const wrapper = mount(AutomationSettings, { props: { rental: true } })
-    await flushPromises()
+afterEach(() => vi.restoreAllMocks())
 
+describe('AutomationSettings', () => {
+  it('saves the chosen schedule for its workspace when the dialog asks it to', async () => {
+    const save = mockApi()
+    const wrapper = mount(AutomationSettings, { props: { rental: true }, global: { stubs: { RouterLink } } })
+    await flushPromises()
     await wrapper.get('input[type=checkbox]').setValue(true)
     await wrapper.get('select').setValue('2')
     await wrapper.get('input[type=time]').setValue('07:30')
-    await wrapper.get('input[inputmode=numeric]').setValue('123456789')
-    await wrapper.findAll('button')[0]!.trigger('click')
-    await flushPromises()
-
-    expect(calls.saveAutomation).toHaveBeenCalledWith({ enabled: true, interval_days: 2, run_at: '07:30' }, true)
-    expect(calls.saveNotifications).toHaveBeenCalledWith('123456789')
-    expect(wrapper.text()).toContain('Automatic search saved')
+    await (wrapper.vm as unknown as { save: () => Promise<unknown> }).save()
+    expect(save).toHaveBeenCalledWith({ enabled: true, interval_days: 2, run_at: '07:30' }, true)
   })
 
-  it('sends a Telegram test and explains when Telegram is not configured', async () => {
-    const calls = mockApi()
-    const wrapper = mount(AutomationSettings)
-    await flushPromises()
-    await wrapper.get('input[inputmode=numeric]').setValue('42424')
-    await wrapper.findAll('button')[1]!.trigger('click')
-    await flushPromises()
-    expect(calls.testNotifications).toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Test message sent')
+  it('shows the next run and points to Manage when Telegram is not linked', async () => {
+    mockApi({ enabled: true, next_run_at: '2026-12-11T07:00:00Z' })
+    const wrapper = await (async () => {
+      const w = mount(AutomationSettings, { global: { stubs: { RouterLink } } })
+      await flushPromises()
+      return w
+    })()
+    expect(wrapper.text()).toContain('Next run')
+    expect(wrapper.get('a[href="/manage?section=notifications"]').text()).toBe('Add Telegram')
+  })
 
-    vi.restoreAllMocks()
-    mockApi(false)
-    const unavailable = mount(AutomationSettings)
+  it('refuses to save when the schedule never loaded', async () => {
+    vi.spyOn(api, 'getAutomation').mockRejectedValue(new Error('offline'))
+    vi.spyOn(api, 'getNotifications').mockRejectedValue(new Error('offline'))
+    const save = vi.spyOn(api, 'saveAutomation')
+    const wrapper = mount(AutomationSettings, { global: { stubs: { RouterLink } } })
     await flushPromises()
-    expect(unavailable.text()).toContain('Telegram is not configured on this server')
-    expect(unavailable.findAll('button')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Could not load the schedule.')
+    await expect((wrapper.vm as unknown as { save: () => Promise<unknown> }).save()).rejects.toThrow('did not load')
+    expect(save).not.toHaveBeenCalled()
   })
 })

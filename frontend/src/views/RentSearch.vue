@@ -5,13 +5,13 @@ import { api } from '../api.js'
 import Listings from './Listings.vue'
 import Pipeline from './Pipeline.vue'
 import ScrapeProgress from '../components/ScrapeProgress.vue'
-import AutomationSettings from '../components/AutomationSettings.vue'
+import SearchSettingsDialog from '../components/SearchSettingsDialog.vue'
 
 const props = defineProps({ collectionState: { type: Object, required: true }, showPipeline: Boolean, username: { type: String, default: '' } })
 const emit = defineEmits(['progress'])
 const route = useRoute()
 const router = useRouter()
-const settingsDialog = ref(null)
+const dialog = ref(null)
 const savedBudget = ref(null)
 
 const sources = [
@@ -86,17 +86,19 @@ async function save(run) {
     }, true)
     savedBudget.value = config.value.max_price
     window.dispatchEvent(new Event('rent-search-config-updated'))
-    notice.value = 'Rental filters saved.'
+    await dialog.value?.saveSchedule()
+    notice.value = 'Rent settings saved.'
     if (run) {
       await submitSearch()
-      settingsDialog.value?.close()
+      notice.value = ''
+      dialog.value?.close()
     }
   } catch (cause) {
     const fallback = run ? 'Could not start the rent search. Try again.' : 'Could not save your rental filters. Try again.'
     try {
       error.value = JSON.parse(cause.message).detail || fallback
     } catch {
-      error.value = fallback
+      error.value = cause instanceof SyntaxError || !cause.message ? fallback : cause.message
     }
   } finally {
     busy.value = false
@@ -126,7 +128,7 @@ async function startSavedSearch() {
 }
 
 function openSettings() {
-  if (settingsDialog.value && !settingsDialog.value.open) settingsDialog.value.showModal()
+  dialog.value?.open()
 }
 
 function openSettingsFromRoute() {
@@ -147,9 +149,9 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
 <template>
   <section class="rent-workspace">
     <div class="rent-title-row">
-      <h1>Homes for rent</h1>
+      <h1>{{ showPipeline ? 'Rent pipeline' : 'Rent listings' }}</h1>
       <button v-if="!showPipeline" type="button" class="btn btn-primary" :disabled="!config || searchBusy" @click="startSavedSearch">
-        {{ busy ? 'Submitting…' : 'Start Rent search' }}
+        {{ busy ? 'Submitting…' : 'Run search' }}
       </button>
     </div>
     <p v-if="startError" class="data-error" role="alert">{{ startError }}</p>
@@ -169,13 +171,16 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
     <Pipeline v-if="showPipeline" rental />
     <template v-else>
       <p v-if="savedBudget" class="rent-budget-summary">Budget up to €{{ savedBudget }} / month</p>
-      <dialog ref="settingsDialog" class="rent-filters" aria-labelledby="rent-settings-title">
-        <div class="rent-settings-row">
-          <div><h2 id="rent-settings-title">Rent search settings</h2><p>Properties to rent</p></div>
-          <button type="button" class="btn btn-secondary" @click="settingsDialog.close()">Close</button>
-        </div>
-        <form v-if="config" @submit.prevent="save($event.submitter?.value === 'run')">
-          <div class="rent-form-fields">
+      <SearchSettingsDialog
+        ref="dialog" title="Rent search settings" subtitle="Properties to rent" rental
+        :busy="busy" :can-save="Boolean(config) && config.portals.length > 0 && config.property_types.length > 0"
+        :can-run="!searchBusy" :message="error || notice" :failed="Boolean(error)"
+        @save="save(false)" @run="save(true)"
+      >
+        <template #filters>
+          <p v-if="!config && !error" role="status">Loading rental filters…</p>
+          <p v-if="error && !config"><button type="button" class="btn btn-secondary" @click="load">Retry loading filters</button></p>
+          <div v-if="config" class="rent-form-fields">
           <h3 class="search-settings-section">Core filters</h3>
           <div class="rent-filter-fields">
             <label class="filter-field">Belgian postcodes
@@ -205,20 +210,18 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
               </label>
             </div>
           </fieldset>
-          <details class="rent-more-filters">
-            <summary>Energy rating and search depth</summary>
-            <fieldset>
+          <fieldset class="rent-more-filters">
               <legend>EPC ratings (optional)</legend>
               <div class="rent-sources">
                 <label v-for="grade in epcGrades" :key="grade">
                   <input v-model="config.epc_labels" type="checkbox" :value="grade" /> {{ grade }}
                 </label>
               </div>
-            </fieldset>
-            <label class="filter-field rent-page-limit">Pages per source search
-              <input v-model.number="config.max_pages" type="number" min="1" max="10" required />
-            </label>
-          </details>
+          </fieldset>
+          </div>
+        </template>
+        <template #sources>
+          <div v-if="config" class="rent-form-fields">
           <fieldset>
             <legend>Sources</legend>
             <div class="rent-sources">
@@ -227,21 +230,14 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
               </label>
             </div>
           </fieldset>
-          </div>
-          <AutomationSettings rental />
-          <div class="rent-settings-actions">
-            <button type="submit" class="btn btn-secondary" :disabled="busy || !config.portals.length || !config.property_types.length">Save rent filters</button>
-            <button type="submit" class="btn btn-primary" :disabled="searchBusy || !config.portals.length || !config.property_types.length" value="run">Save and run Rent search</button>
-          </div>
+          <label class="filter-field rent-page-limit">Pages per source search
+              <input v-model.number="config.max_pages" type="number" min="1" max="10" required />
+            </label>
           <p v-if="!config.portals.length" role="status">Select at least one source.</p>
-          <p v-if="!config.property_types.length" role="status">Select at least one property type.</p>
-          <p v-if="notice" role="status">{{ notice }}</p>
-        </form>
-        <p v-else-if="!error" role="status">Loading rental filters…</p>
-        <div v-if="error" class="data-error" role="alert">
-          {{ error }} <button v-if="!config" type="button" class="btn btn-secondary" @click="load">Retry</button>
-        </div>
-      </dialog>
+          <p v-if="!config.property_types.length" role="status">Select at least one property type on the Filters tab.</p>
+          </div>
+        </template>
+      </SearchSettingsDialog>
 
       <Listings rental initial-sort="score" :username="username" :collection-state="collectionState" />
     </template>

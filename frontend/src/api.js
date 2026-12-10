@@ -45,6 +45,7 @@ export const api = {
   },
   listings: rental => req('GET', '/listings' + rentalQuery(rental)),
   getConfig: rental => req('GET', '/config' + rentalQuery(rental)),
+  getToday: () => req('GET', '/today'),
   getAutomation: rental => req('GET', '/automation' + rentalQuery(rental)),
   saveAutomation: (data, rental) => req('PUT', '/automation' + rentalQuery(rental), data),
   getNotifications: () => req('GET', '/notifications'),

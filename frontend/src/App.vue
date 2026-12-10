@@ -1,11 +1,11 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from './api.js'
 import Login from './components/Login.vue'
 import Register from './components/Register.vue'
 import HomeView from './views/HomeView.vue'
-import Sidebar from './components/Sidebar.vue'
+import BuySearchSettings from './components/BuySearchSettings.vue'
 import Listings from './views/Listings.vue'
 import RentSearch from './views/RentSearch.vue'
 import Alerts from './views/Alerts.vue'
@@ -13,6 +13,9 @@ import Lists from './views/Lists.vue'
 import Pipeline from './views/Pipeline.vue'
 import HelpModal from './components/HelpModal.vue'
 import Manage from './views/Manage.vue'
+import { applyTheme, theme, toggleTheme } from './composables/theme.js'
+
+applyTheme()
 
 const route = useRoute()
 const router = useRouter()
@@ -32,6 +35,8 @@ const isAdmin = ref(false)
 const username = ref('')
 const checkingAuth = ref(true)
 const newPropertyCount = ref(0)
+const unreadAlertCount = ref(0)
+const accountMenu = ref(null)
 const appVersion = ref('')
 const loggingOut = ref(false)
 const logoutError = ref('')
@@ -40,11 +45,12 @@ async function loadNewPropertyCount() {
   try {
     const summary = await api.getBriefSummary()
     newPropertyCount.value = summary.new_count || 0
+    unreadAlertCount.value = summary.unread_alert_count || 0
   } catch {}
 }
 
 const inviteToken = computed(() => route.name === 'register' ? route.params.token : null)
-const searchTools = ref(null)
+const buySettings = ref(null)
 const idleCollection = { alive: false, queued: false }
 const collectionState = ref(idleCollection)
 const rentCollectionState = ref(idleCollection)
@@ -129,17 +135,35 @@ watch([() => route.path, isAdmin, authenticated], ([path, admin, loggedIn]) => {
   if (path === '/settings' && loggedIn && !admin) router.replace('/home')
 })
 
+function openBuySettingsFromRoute() {
+  if (tab.value === 'listings' && route.query.settings === 'open' && buySettings.value) {
+    buySettings.value.open()
+    router.replace({ path: '/active' })
+  }
+}
+watch(() => route.fullPath, openBuySettingsFromRoute, { flush: 'post' })
+
+function closeAccountMenu(event) {
+  const menu = accountMenu.value
+  if (menu?.open && (!event || event.type === 'keydown' || !menu.contains(event.target))) menu.open = false
+}
+
 onMounted(async () => {
+  document.addEventListener('click', closeAccountMenu)
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeAccountMenu(event) })
   try {
     await markAuthenticated()
   } catch {
     authenticated.value = false
   } finally {
     checkingAuth.value = false
+    await nextTick()
+    openBuySettingsFromRoute()
   }
 })
 
 onUnmounted(() => {
+  document.removeEventListener('click', closeAccountMenu)
   closeProgressStreams()
   if (alertInterval) clearInterval(alertInterval)
 })
@@ -149,41 +173,50 @@ onUnmounted(() => {
   <Register v-if="inviteToken" :token="inviteToken" @authenticated="markAuthenticated(); checkingAuth = false" />
   <Login v-else-if="!checkingAuth && !authenticated" @authenticated="markAuthenticated" />
   <div v-else-if="authenticated" class="app">
-    <dialog ref="searchTools" class="buy-settings-dialog" aria-label="Buy search settings">
-      <Sidebar :collection-state="collectionState" :app-version="appVersion" @close-mobile="searchTools.close()" />
-    </dialog>
+    <BuySearchSettings ref="buySettings" :collection-state="collectionState" />
     <div class="main">
       <a class="skip-link" href="#main-content">Skip to content</a>
       <header class="workspace-header">
         <div class="workspace-header-row">
-          <nav class="workspace-switcher" aria-label="Home and workspaces">
+          <span class="mobile-brand">Immowbot</span>
+          <nav class="workspace-switcher desktop-nav" aria-label="Home and workspaces">
             <RouterLink class="workspace-utility-link" to="/home" :aria-current="tab === 'home' ? 'page' : undefined">Home</RouterLink>
             <RouterLink class="workspace-link" :class="{ 'is-selected': !isRent && ['listings', 'lists', 'pipeline'].includes(tab) }" to="/active">Buy</RouterLink>
             <RouterLink class="workspace-link" :class="{ 'is-selected': isRent }" to="/rent">Rent</RouterLink>
           </nav>
           <nav class="workspace-utilities" aria-label="App tools">
+            <RouterLink class="workspace-utility-link alerts-link desktop-nav" to="/alerts" :aria-current="tab === 'alerts' ? 'page' : undefined">
+              Alerts<span v-if="unreadAlertCount" class="count-badge" :aria-label="`${unreadAlertCount} unread`">{{ unreadAlertCount }}</span>
+            </RouterLink>
             <RouterLink class="workspace-utility-link" to="/manage" :aria-current="tab === 'manage' ? 'page' : undefined">Manage</RouterLink>
-            <button type="button" class="workspace-utility-link" @click="showHelp = true">Help</button>
-            <button type="button" class="workspace-utility-link workspace-logout" :disabled="loggingOut" @click="logout">{{ loggingOut ? 'Logging out…' : 'Log out' }}</button>
+            <details ref="accountMenu" class="account-menu">
+              <summary class="workspace-utility-link" aria-label="Account menu">{{ username || 'Account' }}</summary>
+              <div class="account-menu-panel">
+                <button type="button" @click="showHelp = true; closeAccountMenu()">Help</button>
+                <button type="button" @click="toggleTheme">{{ theme === 'vlaams' ? 'Use default theme' : 'Use Vlaams theme' }}</button>
+                <button type="button" :disabled="loggingOut" @click="logout">{{ loggingOut ? 'Logging out…' : 'Log out' }}</button>
+                <p v-if="appVersion" class="account-menu-version">Version {{ appVersion }}</p>
+              </div>
+            </details>
           </nav>
         </div>
         <p v-if="logoutError" class="workspace-run-status" role="alert">{{ logoutError }}</p>
         <nav v-if="isRent" class="workspace-tabs" aria-label="Rent workspace">
-          <RouterLink to="/rent" :aria-current="tab === 'rent' ? 'page' : undefined">Rent listings</RouterLink>
-          <RouterLink to="/rent-pipeline" :aria-current="tab === 'rent-pipeline' ? 'page' : undefined">Rent pipeline</RouterLink>
-          <RouterLink class="workspace-search-action" to="/rent?settings=open" aria-haspopup="dialog">Rent search settings</RouterLink>
+          <RouterLink to="/rent" :aria-current="tab === 'rent' ? 'page' : undefined">Listings</RouterLink>
+          <RouterLink to="/rent-pipeline" :aria-current="tab === 'rent-pipeline' ? 'page' : undefined">Pipeline</RouterLink>
+          <RouterLink class="workspace-search-action" to="/rent?settings=open" aria-haspopup="dialog">Search settings</RouterLink>
         </nav>
         <nav v-else-if="['listings', 'lists', 'pipeline'].includes(tab)" class="workspace-tabs" aria-label="Buy workspace">
-          <RouterLink to="/active" :aria-current="tab === 'listings' && !isNew ? 'page' : undefined">Buy listings</RouterLink>
-          <RouterLink to="/active?triage=new" :aria-current="isNew ? 'page' : undefined">New listings ({{ newPropertyCount }})</RouterLink>
+          <RouterLink to="/active" :aria-current="tab === 'listings' && !isNew ? 'page' : undefined">Listings</RouterLink>
+          <RouterLink to="/active?triage=new" :aria-current="isNew ? 'page' : undefined">New<span v-if="newPropertyCount" class="count-badge">{{ newPropertyCount }}</span></RouterLink>
           <RouterLink to="/lists" :aria-current="tab === 'lists' ? 'page' : undefined">Saved lists</RouterLink>
-          <RouterLink to="/pipeline" :aria-current="tab === 'pipeline' ? 'page' : undefined">Buy pipeline</RouterLink>
-          <button type="button" class="workspace-search-action" aria-haspopup="dialog" @click="searchTools.showModal()">Buy search settings</button>
+          <RouterLink to="/pipeline" :aria-current="tab === 'pipeline' ? 'page' : undefined">Pipeline</RouterLink>
+          <button type="button" class="workspace-search-action" aria-haspopup="dialog" @click="buySettings.open()">Search settings</button>
         </nav>
         <div v-if="activeSearches.length" class="workspace-run-status" role="status">
           <RouterLink v-for="search in activeSearches" :key="search.transaction" :to="search.transaction === 'rent' ? '/rent' : '/active'">
             {{ search.transaction === 'rent' ? 'Rent search' : 'Buy search' }}
-            {{ search.queued ? `queued · position ${search.queue_position}` : 'running' }}
+            {{ search.queued ? `queued, position ${search.queue_position}` : 'running' }}
           </RouterLink>
         </div>
       </header>
@@ -192,11 +225,17 @@ onUnmounted(() => {
         <HomeView v-if="tab === 'home'" :collection-state="runningSearch" />
         <Listings v-else-if="tab === 'listings'" :username="username" :collection-state="collectionState" :initial-sort="route.query.sort === 'score' ? 'score' : 'lastUpdated'" :triage-filter="typeof route.query.triage === 'string' ? route.query.triage : 'all'" />
         <RentSearch v-else-if="tab === 'rent' || tab === 'rent-pipeline'" :username="username" :collection-state="rentCollectionState" @progress="publishRentProgress" :show-pipeline="tab === 'rent-pipeline'" />
-        <Alerts v-else-if="tab === 'alerts'" />
+        <Alerts v-else-if="tab === 'alerts'" @alerts-cleared="loadNewPropertyCount" />
         <Lists v-else-if="tab === 'lists'" />
         <Pipeline v-else-if="tab === 'pipeline'" />
         <Manage v-else-if="tab === 'manage'" :collection-state="runningSearch" :is-admin="isAdmin" :initial-section="route.path === '/settings' || route.query.section === 'settings' ? 'settings' : 'tools'" />
       </main>
     </div>
+    <nav class="bottom-nav" aria-label="Home and workspaces">
+      <RouterLink to="/home" :aria-current="tab === 'home' ? 'page' : undefined">Home</RouterLink>
+      <RouterLink to="/active" :aria-current="!isRent && ['listings', 'lists', 'pipeline'].includes(tab) ? 'page' : undefined">Buy</RouterLink>
+      <RouterLink to="/rent" :aria-current="isRent ? 'page' : undefined">Rent</RouterLink>
+      <RouterLink to="/alerts" :aria-current="tab === 'alerts' ? 'page' : undefined">Alerts<span v-if="unreadAlertCount" class="count-badge" :aria-label="`${unreadAlertCount} unread`">{{ unreadAlertCount }}</span></RouterLink>
+    </nav>
   </div>
 </template>
