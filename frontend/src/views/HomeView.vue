@@ -10,7 +10,7 @@ type Workspace = {
 }
 type Today = { unread_alert_count: number; workspaces: { sale: Workspace; rent: Workspace } }
 
-const todayApi = api as { getToday: () => Promise<Today> }
+const todayApi = api as { getToday: () => Promise<Today>; getNotifications: () => Promise<{ telegram_chat_id?: string | null }> }
 
 const props = withDefaults(defineProps<{ collectionState?: { alive?: boolean } }>(), {
   collectionState: () => ({ alive: false }),
@@ -19,6 +19,7 @@ const props = withDefaults(defineProps<{ collectionState?: { alive?: boolean } }
 const today = ref<Today | null>(null)
 const loading = ref(true)
 const error = ref('')
+const telegramConnected = ref(false)
 
 const panels = computed(() => {
   const data = today.value
@@ -41,6 +42,23 @@ const panels = computed(() => {
       ],
       newTo: '/rent',
     },
+  ]
+})
+
+// First-run checklist: shown until the first listings arrive.
+const firstRun = computed(() => {
+  const w = today.value?.workspaces
+  return !!w && w.sale.active_count + w.rent.active_count === 0
+})
+const steps = computed(() => {
+  const w = today.value?.workspaces
+  if (!w) return []
+  const ran = !!(w.sale.last_run || w.rent.last_run)
+  return [
+    { key: 'search', label: 'Set your search filters', hint: 'Budget, postcodes and portals', to: '/active?settings=open', done: ran },
+    { key: 'run', label: 'Run your first search', hint: 'Choose Save and run search in Search settings', to: '/active?settings=open', done: ran },
+    { key: 'schedule', label: 'Turn on automatic search', hint: 'Daily or every 2 days', to: '/active?settings=open', done: w.sale.automation.enabled || w.rent.automation.enabled },
+    { key: 'telegram', label: 'Connect Telegram', hint: 'Get new matches on your phone', to: '/manage', done: telegramConnected.value },
   ]
 })
 
@@ -69,6 +87,7 @@ async function load() {
   error.value = ''
   try {
     today.value = await todayApi.getToday()
+    todayApi.getNotifications().then(n => { telegramConnected.value = !!n?.telegram_chat_id }).catch(() => {})
   } catch {
     error.value = 'Could not load today’s summary.'
   } finally {
@@ -95,7 +114,17 @@ onMounted(load)
     <p v-else-if="loading" class="today-loading" role="status">Loading…</p>
 
     <template v-else-if="today">
-      <section class="today-alerts" aria-label="Alerts">
+      <section v-if="firstRun" class="today-start" aria-label="Get started">
+        <h2>Get started</h2>
+        <ol>
+          <li v-for="step in steps" :key="step.key" :class="{ done: step.done }">
+            <span class="today-start-mark" aria-hidden="true">{{ step.done ? '✓' : '' }}</span>
+            <RouterLink :to="step.to"><strong>{{ step.label }}</strong><small>{{ step.hint }}</small></RouterLink>
+          </li>
+        </ol>
+      </section>
+
+      <section v-if="today.unread_alert_count" class="today-alerts" aria-label="Alerts">
         <p class="today-alerts-count">{{ today.unread_alert_count }}</p>
         <p class="today-alerts-text">
           <strong>{{ today.unread_alert_count === 1 ? 'unread alert' : 'unread alerts' }}</strong>
@@ -103,6 +132,7 @@ onMounted(load)
         </p>
         <RouterLink class="today-alerts-link" to="/alerts">Open alerts</RouterLink>
       </section>
+      <p v-else class="today-quiet">No unread alerts. <RouterLink to="/alerts">See past alerts</RouterLink></p>
 
       <div class="today-panels">
         <section v-for="panel in panels" :key="panel.key" :class="['today-panel', `today-panel-${panel.key}`]" :aria-label="`${panel.name} workspace`">
@@ -164,4 +194,14 @@ onMounted(load)
   .today-alerts { grid-template-columns: auto 1fr; }
   .today-alerts-link { grid-column: 1 / -1; text-align: center; min-height: 44px; display: flex; align-items: center; justify-content: center; }
 }
+.today-start { padding: 1rem 1.25rem; margin-bottom: 1rem; border: 1px solid var(--line); border-radius: var(--radius-lg); background: #fff; }
+.today-start h2 { margin-bottom: .5rem; font-size: 1.05rem; }
+.today-start ol { display: grid; gap: .35rem; list-style: none; margin: 0; padding: 0; }
+.today-start li { display: flex; align-items: center; gap: .75rem; }
+.today-start li a { display: grid; text-decoration: none; color: var(--ink); }
+.today-start li small { color: var(--text-2); }
+.today-start li.done strong { color: var(--text-2); text-decoration: line-through; }
+.today-start-mark { display: inline-flex; align-items: center; justify-content: center; width: 1.4rem; height: 1.4rem; border: 2px solid var(--line); border-radius: 50%; color: #fff; font-size: .8rem; flex-shrink: 0; }
+.today-start li.done .today-start-mark { border-color: var(--good); background: var(--good); }
+.today-quiet { margin-bottom: 1rem; color: var(--text-2); }
 </style>

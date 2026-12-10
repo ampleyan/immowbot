@@ -20,6 +20,7 @@ function today(overrides = {}) {
 
 async function mountHome(data: unknown) {
   vi.spyOn(api, 'getToday').mockResolvedValue(data)
+  vi.spyOn(api, 'getNotifications').mockResolvedValue({ telegram_chat_id: null })
   const wrapper = mount(HomeView, { global: { stubs: { RouterLink } } })
   await flushPromises()
   return wrapper
@@ -28,6 +29,23 @@ async function mountHome(data: unknown) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('HomeView', () => {
+  it('shows a get-started checklist while nothing has been collected, and hides the empty alerts banner', async () => {
+    const empty = { ...counts, active_count: 0, new_count: 0 }
+    const wrapper = await mountHome(today({
+      unread_alert_count: 0,
+      workspaces: { sale: { ...empty, automation: off, last_run: null }, rent: { ...empty, automation: off, last_run: null } },
+    }))
+    expect(wrapper.find('.today-alerts').exists()).toBe(false)
+    expect(wrapper.get('.today-quiet').text()).toContain('No unread alerts')
+    expect(wrapper.findAll('.today-start li')).toHaveLength(4)
+    expect(wrapper.find('.today-start li.done').exists()).toBe(false)
+  })
+
+  it('does not show the checklist once listings exist', async () => {
+    const wrapper = await mountHome(today())
+    expect(wrapper.find('.today-start').exists()).toBe(false)
+  })
+
   it('leads with unread alerts and shows both workspaces', async () => {
     const wrapper = await mountHome(today())
     expect(wrapper.get('.today-alerts-count').text()).toBe('5')

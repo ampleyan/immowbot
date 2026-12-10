@@ -17,6 +17,9 @@ const columns = computed(() => statuses.map(status => ({
   listings: listings.value.filter(listing => (listing._workflow?.status || 'New') === status),
 })))
 
+const boardEmpty = computed(() => columns.value.every(column => !column.listings.length))
+const phoneStatus = ref('')
+const shownStatus = computed(() => phoneStatus.value || columns.value[0]?.status || '')
 const activeCount = computed(() => listings.value.filter(listing => ['Interested', 'Contacted', 'Visit planned', 'Offer', 'On hold'].includes(listing._workflow?.status)).length)
 
 async function load() {
@@ -137,8 +140,17 @@ onMounted(load)
 
     <div v-if="error" class="data-error" role="alert">{{ error }}<button class="btn btn-ghost btn-sm" type="button" @click="load">Retry</button></div>
     <LoadingSpinner v-if="loading && !listings.length" label="Loading pipeline" />
-    <div v-else class="pipeline-board" aria-label="Property pipeline board">
-      <article v-for="column in columns" :key="column.status" class="pipeline-column">
+    <div v-else-if="boardEmpty && !error" class="pipeline-empty">
+      <p><strong>Nothing in your pipeline yet.</strong></p>
+      <p>Mark a listing as Interested and it will show up here.</p>
+      <RouterLink class="btn btn-primary" :to="rental ? '/rent' : '/active'">Go to listings</RouterLink>
+    </div>
+    <template v-else>
+    <div class="pipeline-phone-tabs" role="tablist" aria-label="Pipeline status">
+      <button v-for="column in columns" :key="column.status" type="button" role="tab" :aria-selected="shownStatus === column.status" :class="{ active: shownStatus === column.status }" @click="phoneStatus = column.status">{{ column.status }} <span>{{ column.listings.length }}</span></button>
+    </div>
+    <div class="pipeline-board" aria-label="Property pipeline board">
+      <article v-for="column in columns" :key="column.status" :class="['pipeline-column', { 'pipeline-column-offscreen': shownStatus !== column.status }]">
         <header class="pipeline-column-header">
           <div><h2>{{ column.status }}</h2><span>{{ column.listings.length }}</span></div>
           <div class="pipeline-column-rule" :class="`pipeline-rule-${column.status.toLowerCase().replaceAll(' ', '-')}`"></div>
@@ -190,5 +202,6 @@ onMounted(load)
         </div>
       </article>
     </div>
+    </template>
   </section>
 </template>
