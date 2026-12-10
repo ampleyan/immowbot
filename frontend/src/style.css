@@ -68,6 +68,10 @@ html, body, #app {
   margin-bottom: -1px;
   transition: color 0.15s, border-color 0.15s;
 }
+.tabs .rent-tab { display: inline-flex; align-items: center; color: #7A1745; background: #FFF4F9; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.tabs .rent-tab:hover { background: #FBE1EE; }
+html.theme-vlaams .tabs .rent-tab { background: #302713; color: #F5C400; }
+html.theme-vlaams .tabs .rent-tab:hover { background: #403415; }
 .tab-btn:hover { color: #344054; }
 .tab-btn.active { color: #101828; border-bottom-color: #E83E8C; font-weight: 600; }
 .alerts-nav-group { display: flex; align-items: center; }

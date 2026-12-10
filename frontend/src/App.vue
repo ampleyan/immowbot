@@ -112,7 +112,7 @@ onUnmounted(() => {
         <button class="mobile-menu-btn" type="button" aria-label="Open settings" @click="mobileMenuOpen = !mobileMenuOpen">☰</button>
         <button :class="['tab-btn', { active: activeNavTab === 'home' }]" @click="switchTab('home')">Brief</button>
         <button :class="['tab-btn', { active: activeNavTab === 'listings' }]" @click="switchTab('listings')">Active</button>
-        <button :class="['tab-btn', { active: activeNavTab === 'rent' }]" @click="switchTab('rent')">Rent</button>
+        <RouterLink class="tab-btn rent-tab" :class="{ active: activeNavTab === 'rent' }" to="/rent">Rent Search</RouterLink>
         <button :class="['tab-btn', { active: activeNavTab === 'new' }]" @click="switchTab('new')">New (+{{ newPropertyCount }})</button>
         <button :class="['tab-btn', { active: activeNavTab === 'lists' }]" @click="switchTab('lists')">Lists</button>
         <button :class="['tab-btn', { active: activeNavTab === 'pipeline' }]" @click="switchTab('pipeline')">Pipeline</button>
