@@ -88,6 +88,7 @@ jobs:
         env:
           IMMOWBOT_INVITE_TOKEN: ${{ secrets.IMMOWBOT_INVITE_TOKEN }}
           IMMOWBOT_AUTH_SECRET: ${{ secrets.IMMOWBOT_AUTH_SECRET }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           : "${IMMOWBOT_AUTH_SECRET:?Set IMMOWBOT_AUTH_SECRET in GitHub Actions secrets}"
           compose=(docker compose -f docker-compose.yml -f docker-compose.deploy.yml)
