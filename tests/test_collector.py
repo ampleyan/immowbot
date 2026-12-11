@@ -50,13 +50,27 @@ class CollectorTest(PostgresDatabaseTestCase):
         scraper = FakeScraper({
             "immoweb": [_make_raw("immoweb", "101"), _make_raw("immoweb", "102")],
             "immoscoop": [_make_raw("immoscoop", "201")],
-            "zimmo": [],
+            "zimmo": [_make_raw("zimmo", "301")],
         })
         run_id = run_collection(self.store, self.search_id, scraper)
         run = self.store.get_run(run_id)
         listings = self.store.latest_listings("sale")
         self.assertEqual(run["status"], "ok")
-        self.assertEqual(len(listings), 3)
+        self.assertEqual(len(listings), 4)
+
+    def test_portal_that_saves_nothing_makes_the_run_partial(self):
+        scraper = FakeScraper({
+            "immoweb": [_make_raw("immoweb", "101")],
+            "immoscoop": [],
+            "zimmo": [_make_raw("zimmo", "301")],
+        })
+        run_id = run_collection(self.store, self.search_id, scraper)
+        self.assertEqual(self.store.get_run(run_id)["status"], "partial")
+        sources = {s["source"]: s for s in self.store.get_runs_with_sources(self.search_id)[0]["sources"]}
+        self.assertEqual(sources["immoscoop"]["status"], "empty")
+        self.assertEqual(sources["immoscoop"]["count"], 0)
+        self.assertEqual(sources["immoweb"]["status"], "ok")
+        self.assertEqual(len(self.store.latest_listings("sale")), 2)
 
     def test_rental_collection_stores_all_sources_separately_and_ignores_sale_links(self):
         from src.buyer.listing_reader import read_listing_results

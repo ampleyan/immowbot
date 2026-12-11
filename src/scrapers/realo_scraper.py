@@ -3,6 +3,8 @@
 import json
 import re
 import time
+
+import requests
 from typing import Dict, List, Optional
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit, urlunsplit
 
@@ -77,15 +79,18 @@ class RealoScraper(BasePropertyScraper):
     ) -> List[Dict]:
         properties = []
         driver = None
+        self._sale_search = "/te-koop" in urlsplit(search_url).path
         try:
-            driver = self._setup_chrome_driver()
             for page in range(1, max_pages + 1):
                 if should_cancel and should_cancel():
                     break
                 page_url = search_url if page == 1 else f"{search_url}&page={page}"
                 print(f"[Realo] fetch search page {page}: {page_url}")
-                driver.get(page_url)
-                links = self._extract_property_urls(driver.page_source, self.base_url, rental="/te-huur" in urlsplit(search_url).path)
+                html = self._fetch_html(page_url)
+                if html is None:
+                    driver = driver or self._setup_chrome_driver()
+                    html = self._fetch_html(page_url, driver)
+                links = self._extract_property_urls(html or "", self.base_url, rental="/te-huur" in urlsplit(search_url).path)
                 print(f"[Realo] discovered {len(links)} listing links on page {page}")
                 if not links:
                     break
@@ -108,6 +113,9 @@ class RealoScraper(BasePropertyScraper):
                             on_checked()
                         continue
                     raw = self._scrape_property_details(property_url, driver)
+                    if raw is None and driver is None:
+                        driver = self._setup_chrome_driver()
+                        raw = self._scrape_property_details(property_url, driver)
                     print(f"[Realo] {'parsed' if raw else 'no data'}: {property_url}")
                     if raw:
                         property_data = self._normalize_property_data(raw)
@@ -145,11 +153,14 @@ class RealoScraper(BasePropertyScraper):
             if not re.search(r"/(?:nl|fr|en)/(?:appartement|huis|woning|studio|villa)/[^/]+/\d+$", path, re.I) and not re.search(r"/(?:nl|fr|en)/[^/]+/\d{5,}$", path, re.I):
                 continue
             query = ""
-            if rental:
-                offer_id = parse_qs(parts.query).get("l", [""])[0]
-                if not offer_id.isdigit():
-                    continue
+            params = parse_qs(parts.query)
+            # Search cards link to "?l=<listing id>" (or "?cl=<id>,<id>" when several agents
+            # list the same home). Without it Realo shows a generic address page with no price.
+            offer_id = params.get("l", [""])[0] or (params.get("cl", [""])[0].split(",")[0])
+            if offer_id.isdigit():
                 query = urlencode({"l": offer_id})
+            elif rental:
+                continue
             clean_url = urlunsplit((parts.scheme, parts.netloc, path, query, ""))
             if clean_url not in seen:
                 seen.add(clean_url)
@@ -162,13 +173,29 @@ class RealoScraper(BasePropertyScraper):
         match = re.search(r"-(\d{4})-", urlsplit(property_url).path)
         return not match or match.group(1) in allowed
 
+    def _fetch_html(self, url: str, driver=None) -> Optional[str]:
+        """Realo serves complete pages over plain HTTP, while its headless-browser pages come
+        back blank, so ask over HTTP first and only fall back to the browser."""
+        try:
+            response = requests.get(url, timeout=30, headers={
+                "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36",
+                "Accept-Language": "nl-BE,nl;q=0.9,en;q=0.8",
+            })
+            if response.status_code == 200 and len(response.text) > 20000:
+                return response.text
+            print(f"[Realo] HTTP {response.status_code} ({len(response.text)} bytes) for {url}")
+        except Exception as exc:
+            print(f"[Realo] HTTP fetch failed for {url}: {exc}")
+        if driver:
+            driver.get(url)
+            return driver.page_source
+        return None
+
     def _scrape_property_details(self, property_url: str, driver=None) -> Optional[Dict]:
-        if not driver:
-            return None
         try:
             print(f"[Realo] fetch detail: {property_url}")
-            driver.get(property_url)
-            return self._parse_property_html(driver.page_source, property_url)
+            html = self._fetch_html(property_url, driver)
+            return self._parse_property_html(html, property_url) if html else None
         except Exception as exc:
             print(f"Error scraping Realo property {property_url}: {exc}")
             return None
@@ -231,6 +258,7 @@ class RealoScraper(BasePropertyScraper):
         images = data.get("image", [])
         if isinstance(images, str):
             images = [images]
+        images = self._gallery_images(soup) or images
         meta = lambda name: self._meta_content(soup, name)
         price_tag = soup.select_one('[itemprop="price"]')
         itemprop_price = price_tag.get_text(strip=True) if price_tag else None
@@ -242,15 +270,25 @@ class RealoScraper(BasePropertyScraper):
             if m:
                 postcode = m.group(1)
         name = data.get("name") or meta("og:title") or (soup.title.get_text(" ", strip=True) if soup.title else "")
-        description = data.get("description") or meta("description")
+        description_block = soup.select_one('[data-id="componentPropertyDescription"]')
+        block_text = description_block.get_text(" ", strip=True) if description_block else ""
+        if block_text.startswith("Omschrijving"):
+            block_text = block_text[len("Omschrijving"):].strip()
+        description = data.get("description") or block_text or meta("description")
         rooms = data.get("numberOfRooms") or data.get("numberOfBedrooms") or meta("numberOfRooms")
         surface = floor_size.get("value") or data.get("surface_area") or meta("floorSize")
         geo = data.get("geo") if isinstance(data.get("geo"), dict) else {}
+        if not geo:
+            lat = re.search(r"latitude\W{0,4}(5[01]\.\d+)|\blat\W{0,4}(5[01]\.\d+)", str(soup))
+            lng = re.search(r"longitude\W{0,4}([2-6]\.\d+)|\b(?:lng|lon)\W{0,4}([2-6]\.\d+)", str(soup))
+            if lat and lng:
+                geo = {"latitude": float(lat.group(1) or lat.group(2)), "longitude": float(lng.group(1) or lng.group(2))}
         features = " ".join(str(data.get(key, "")) for key in ("description", "keywords", "amenityFeature", "additionalProperty")).lower()
         terrace = bool(re.search(r"\bterrace\b|\bterras\b|\bterrasse\b", features))
         garden = bool(re.search(r"\bgarden\b|\btuin\b|\bjardin\b", features))
         offer_id = parse_qs(urlsplit(property_url).query).get("l", [""])[0]
-        identifier = f"rent-{offer_id}" if offer_id.isdigit() else self._property_id(property_url)
+        sale = getattr(self, "_sale_search", False)
+        identifier = f"rent-{offer_id}" if offer_id.isdigit() and not sale else self._property_id(property_url)
         table = self._parse_features_table(soup)
         property_type = self._property_type(property_url) or table.get("property_type_raw")
         if not property_type and offer_id.isdigit():
@@ -279,6 +317,23 @@ class RealoScraper(BasePropertyScraper):
             "outdoor_garden": table.get("outdoor_garden", garden),
             "parking": table.get("parking"),
         }
+
+    @staticmethod
+    def _gallery_images(soup: BeautifulSoup) -> List[str]:
+        """Every photo, from the gallery component's data-images JSON (largest size)."""
+        holder = soup.select_one("[data-images]")
+        if not holder:
+            return []
+        try:
+            photos = json.loads(holder.get("data-images") or "[]")
+        except (TypeError, ValueError):
+            return []
+        urls: List[str] = []
+        for photo in photos if isinstance(photos, list) else []:
+            url = photo.get("src") if isinstance(photo, dict) else None
+            if isinstance(url, str) and url.startswith("http") and url not in urls:
+                urls.append(url)
+        return urls
 
     def _find_json_ld(self, soup: BeautifulSoup) -> Dict:
         for script in soup.select('script[type="application/ld+json"]'):

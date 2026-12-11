@@ -34,14 +34,34 @@ class ZimmoScraper(BasePropertyScraper):
 
     @staticmethod
     def _extract_zimmo_images(soup):
+        """All photos of a listing, largest size, in gallery order.
+
+        The page's embedded state (ng-state) lists every photo with several thumbnail sizes;
+        the visible <img> tags only hold the first one or two because the gallery loads lazily.
+        """
         images = []
+        script = soup.find("script", {"id": "ng-state", "type": "application/json"})
+        if script and script.string:
+            try:
+                state = json.loads(script.string)
+            except (json.JSONDecodeError, TypeError):
+                state = {}
+            listing = next((value for key, value in state.items() if str(key).startswith("LISTING_DETAIL_") and isinstance(value, dict)), {})
+            photos = (listing.get("files") or {}).get("images") or []
+            for photo in sorted((p for p in photos if isinstance(p, dict)), key=lambda p: p.get("order") or 0):
+                sizes = photo.get("thumbnails") or {}
+                url = next((sizes[key] for key in ("z-detail-1300", "z-detail-large", "z-detail-672", "z-detail", "z-detail-328") if sizes.get(key)), None)
+                if url and url not in images:
+                    images.append(url)
+        if images:
+            return images
         for image in soup.select('img[src*="zimmo"]'):
             url = image.get("src")
             normalized_url = url.lower() if url else ""
             if url and "/listings/" in normalized_url and "/images/" in normalized_url and url not in images:
                 images.append(url)
         return images
-    
+
     def _build_search_url(self, max_price: Optional[int] = None, min_surface: Optional[int] = None,
                          epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None, transaction_type="sale") -> str:
         """Build Zimmo search URL with filters using their search endpoint."""

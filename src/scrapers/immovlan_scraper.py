@@ -4,6 +4,7 @@ import re
 import time
 from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 
+import requests
 from bs4 import BeautifulSoup
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
@@ -19,6 +20,46 @@ class ImmovlanScraper(BasePropertyScraper):
     def __init__(self):
         super().__init__("Immovlan", "https://immovlan.be")
 
+    _municipal_cache = {}
+
+    def _result_count(self, query):
+        """Number of results Immovlan reports for a search query string, or None."""
+        try:
+            response = requests.get(
+                self.base_url + "/en/real-estate", params=query, timeout=20,
+                headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Safari/537.36"},
+            )
+            response.raise_for_status()
+            found = re.search(r"([\d.,]+)\s+results", response.text)
+            return int(re.sub(r"\D", "", found.group(1))) if found else None
+        except Exception as exc:
+            print(f"[Immovlan] result count lookup failed: {exc}")
+            return None
+
+    def _municipal_filter(self, codes, transaction):
+        """Postcodes Immovlan understands as a location filter.
+
+        The site only filters on a municipality's main postcode (2000 covers all of Antwerp,
+        including 2018, 2140 and 2060) and silently ignores any other value, which would return
+        the whole country. A code counts as recognised when it narrows the result count.
+        """
+        base = None
+        recognised = []
+        for code in codes:
+            key = (transaction, code)
+            if key not in self._municipal_cache:
+                if base is None:
+                    base = self._result_count({"transactiontypes": transaction})
+                narrowed = self._result_count({"transactiontypes": transaction, "municipals": code})
+                if base is None or narrowed is None:
+                    continue
+                self._municipal_cache[key] = narrowed != base
+                if narrowed == base:
+                    print(f"[Immovlan] postcode {code} is not a location Immovlan can filter on")
+            if self._municipal_cache.get(key):
+                recognised.append(code)
+        return recognised
+
     def _build_search_url(self, min_price=None, max_price=None, min_surface=None,
                           epc_scores=None, postal_codes=None, transaction_type="sale"):
         params = {
@@ -31,16 +72,14 @@ class ImmovlanScraper(BasePropertyScraper):
             params["maxprice"] = str(max_price)
         if min_surface:
             params["minlivablesurface"] = str(min_surface)
-        if epc_scores:
-            scores = [str(score).replace("BE-", "").strip() for score in epc_scores]
-            scores = [score for score in scores if score in {"A++", "A+", "A", "B", "C", "D", "E", "F", "G"}]
-            if scores:
-                params["energyclasses"] = ",".join(scores)
+        # Immovlan has no energy-class URL filter (the old "energyclasses" parameter is ignored);
+        # the EPC preference is applied when listings are scored.
         if postal_codes:
             codes = [str(code).replace("BE-", "").strip() for code in postal_codes]
             codes = [code for code in codes if re.fullmatch(r"\d{4}", code)]
-            if codes:
-                params["postalcode"] = ",".join(codes)
+            municipals = self._municipal_filter(codes, params["transactiontypes"])
+            if municipals:
+                params["municipals"] = ",".join(municipals)
         return self.base_url + "/en/real-estate?" + urlencode(params)
 
     def scrape_with_filters(self, min_price=None, max_price=None, min_surface=None,
@@ -158,7 +197,10 @@ class ImmovlanScraper(BasePropertyScraper):
                 value = json.loads(script.string or script.get_text())
             except (TypeError, json.JSONDecodeError):
                 continue
-            candidates = value if isinstance(value, list) else [value]
+            candidates = []
+            for item in value if isinstance(value, list) else [value]:
+                # Current pages wrap every entity in a schema.org "@graph" list.
+                candidates.extend(item["@graph"] if isinstance(item, dict) and isinstance(item.get("@graph"), list) else [item])
             for candidate in candidates:
                 if isinstance(candidate, dict) and candidate.get("@type") == "RealEstateListing":
                     listing = candidate
@@ -190,6 +232,9 @@ class ImmovlanScraper(BasePropertyScraper):
             entity.get("description", ""), entity.get("keywords", ""),
             entity.get("amenityFeature", ""), entity.get("additionalProperty", ""),
         ]).lower()
+        description = listing.get("description", "")
+        epc_match = re.search(r"\bEPC[\s-]*(?:label|klasse|score)?\s*[:=]?\s*([A-G][+]{0,2})(?![A-Za-z])", description, re.IGNORECASE)
+        agent = (offer.get("offeredBy") or {}) if isinstance(offer, dict) else {}
         terrace = bool(re.search(r"\bterrace\b|\bterras\b|\bterrasse\b", features))
         garden = bool(re.search(r"\bgarden\b|\btuin\b|\bjardin\b", features))
         return {
@@ -206,7 +251,10 @@ class ImmovlanScraper(BasePropertyScraper):
             "construction_year": self._safe_int(entity.get("yearBuilt")),
             "latitude": self._safe_float(geo.get("latitude")),
             "longitude": self._safe_float(geo.get("longitude")),
-            "description": listing.get("description", ""),
+            "description": description,
+            "epc_score": epc_match.group(1).upper() if epc_match else None,
+            "agency_name": agent.get("name"),
+            "agency_url": agent.get("url"),
             "source_created_at": listing.get("datePosted") or listing.get("dateCreated"),
             "image_url_1": images[0] if images else None,
             "image_url_2": images[1] if len(images) > 1 else None,

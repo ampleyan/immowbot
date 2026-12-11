@@ -530,9 +530,13 @@ class BasePropertyScraper(ABC):
     
     def _safe_int(self, value) -> Optional[int]:
         """Safely convert value to int."""
+        if isinstance(value, bool):
+            return None
         if isinstance(value, int):
             return value
-        
+        if isinstance(value, float):
+            return int(value) if value == value and abs(value) != float("inf") else None
+
         if isinstance(value, str) and value.strip():
             try:
                 return int(float(value.strip()))

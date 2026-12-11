@@ -20,6 +20,10 @@ def _is_rental_url(source, url):
     return any(segment in {"for-rent", "te-huur", "a-louer", "à-louer"} for segment in segments)
 
 
+EMPTY_SOURCE_STATUS = "empty"
+EMPTY_SOURCE_MESSAGE = "Finished without saving any listing. The portal may have changed or blocked the scraper."
+
+
 def _to_canonical(raw, source, transaction_type="sale"):
     listing_id = str(raw.get("id") or "")
     if not listing_id:
@@ -227,7 +231,13 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
                             source_listing_id,
                             "gone" if is_gone else "active",
                         )
-            store.record_source_result(run_id, portal, "ok", saved_for_portal)
+            if saved_for_portal == 0:
+                # A portal that finishes without saving anything has usually changed its pages or
+                # blocked us. Mark the run partial instead of reporting a silent success.
+                overall_ok = False
+                store.record_source_result(run_id, portal, EMPTY_SOURCE_STATUS, 0, EMPTY_SOURCE_MESSAGE)
+            else:
+                store.record_source_result(run_id, portal, "ok", saved_for_portal)
         except Exception as exc:
             overall_ok = False
             failed_total += 1
@@ -299,7 +309,11 @@ def run_selected_collection(store, search_id, scraper_manager, selections, on_pr
                 cancelled = True
                 store.record_source_result(run_id, source, "cancelled", saved_for_source)
                 break
-            store.record_source_result(run_id, source, "ok", saved_for_source)
+            if saved_for_source == 0:
+                overall_ok = False
+                store.record_source_result(run_id, source, EMPTY_SOURCE_STATUS, 0, EMPTY_SOURCE_MESSAGE)
+            else:
+                store.record_source_result(run_id, source, "ok", saved_for_source)
         except Exception as exc:
             overall_ok = False
             failed_total += 1

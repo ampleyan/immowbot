@@ -33,15 +33,27 @@ class RealoScraperTest(unittest.TestCase):
         <a href="https://www.realo.be/nl/huis/gent/7654321?foo=bar">House</a>
         <a href="/nl/nieuwbouwproject/ignore-me">Project</a>
         <a href="/nl/appartement/antwerpen/1234567">Duplicate</a>
+        <a href="/nl/huis/mechelen/5550001?cl=111%2C222">Grouped</a>
         """
 
         self.assertEqual(
             self.scraper._extract_property_urls(html, self.scraper.base_url),
             [
-                "https://www.realo.be/nl/de-burburestraat-33-2000-antwerpen/1742930",
+                "https://www.realo.be/nl/de-burburestraat-33-2000-antwerpen/1742930?l=393672199",
                 "https://www.realo.be/nl/appartement/antwerpen/1234567",
                 "https://www.realo.be/nl/huis/gent/7654321",
+                "https://www.realo.be/nl/huis/mechelen/5550001?l=111",
             ],
+        )
+
+    def test_gallery_images_reads_every_photo_from_the_data_attribute(self):
+        photos = [{"src": "https://cdn.realo.be/a.jpg", "thumb": "https://cdn.realo.be/a-t.jpg"},
+                  {"src": "https://cdn.realo.be/b.jpg"}, {"src": "https://cdn.realo.be/a.jpg"}]
+        html = "<div data-id='componentImages' data-images='" + json.dumps(photos) + "'></div>"
+        from bs4 import BeautifulSoup
+        self.assertEqual(
+            self.scraper._gallery_images(BeautifulSoup(html, "html.parser")),
+            ["https://cdn.realo.be/a.jpg", "https://cdn.realo.be/b.jpg"],
         )
 
     def test_parse_property_html_reads_json_ld_listing_fields(self):

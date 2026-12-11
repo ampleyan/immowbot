@@ -84,3 +84,17 @@ class BaseScraperTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SafeIntTest(unittest.TestCase):
+    def test_whole_numbers_survive_in_any_form(self):
+        from src.base_scraper import BasePropertyScraper
+
+        convert = BasePropertyScraper._safe_int
+        self.assertEqual(convert(None, 122.0), 122)
+        self.assertEqual(convert(None, 122), 122)
+        self.assertEqual(convert(None, "122"), 122)
+        self.assertEqual(convert(None, "86.0"), 86)
+        self.assertIsNone(convert(None, float("nan")))
+        self.assertIsNone(convert(None, True))
+        self.assertIsNone(convert(None, ""))

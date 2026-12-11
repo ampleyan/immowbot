@@ -384,8 +384,8 @@ const histOpen = ref(true)
           <div v-if="expanded.has(run.id)" :id="`manage-run-body-${run.id}`" class="run-body">
             <div class="run-sources">
               <div v-for="s in run.sources" :key="s.source" class="run-source-item">
-                <div class="source-dot" :style="{ background: s.status === 'ok' ? '#039855' : '#DC2626' }"></div>
-                <strong>{{ s.source }}</strong>&nbsp;— {{ s.count }} saved
+                <div class="source-dot" :style="{ background: s.status === 'ok' ? '#039855' : s.status === 'empty' ? '#D97706' : '#DC2626' }"></div>
+                <strong>{{ s.source }}</strong>&nbsp;— {{ s.status === 'empty' ? 'found nothing, check this portal' : `${s.count} saved` }}
               </div>
             </div>
             <div v-if="runErrors[run.id]" class="data-error" role="alert"><span>{{ runErrors[run.id] }}</span><button type="button" class="btn btn-secondary btn-sm" @click="loadRunListings(run.id)">Try again</button></div>

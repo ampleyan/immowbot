@@ -2,6 +2,7 @@
 Immoscoop.be scraper - specialized scraper for Immoscoop real estate platform.
 """
 from typing import List, Dict, Optional
+import requests
 from urllib.parse import urlencode
 import time
 import json
@@ -36,6 +37,35 @@ class ImmoscoopScraper(BasePropertyScraper):
         details["UNDER_OPTION"] = "🔒 YES" if under_option else "No"
         return property_data
     
+    _location_cache: Dict[str, List[str]] = {}
+
+    def _location_slugs(self, postal_codes: List[str]) -> List[str]:
+        """Immoscoop filters by "<postcode>-<city>" slugs (a bare postalCodes parameter is
+        ignored and returns the whole country), so ask the site's own location lookup."""
+        slugs: List[str] = []
+        for code in postal_codes:
+            if code not in self._location_cache:
+                try:
+                    response = requests.get(
+                        "https://www.immoscoop.be/api/location/suggestions",
+                        params={"query": code, "lang": "en"},
+                        headers={"User-Agent": "Mozilla/5.0"},
+                        timeout=15,
+                    )
+                    response.raise_for_status()
+                    found = [
+                        item["slug"] for item in response.json()
+                        if item.get("entity") == "city" and str(item.get("postalCode")) == code and item.get("slug")
+                    ]
+                except Exception as exc:
+                    print(f"   ⚠️  Immoscoop location lookup failed for {code}: {exc}")
+                    continue
+                self._location_cache[code] = found
+                if not found:
+                    print(f"   ⚠️  Immoscoop has no location for postcode {code}")
+            slugs.extend(slug for slug in self._location_cache.get(code, []) if slug not in slugs)
+        return slugs
+
     def _build_search_url(self, min_price: Optional[int] = None, max_price: Optional[int] = None, min_surface: Optional[int] = None,
                          epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None, transaction_type="sale") -> str:
         params = {"offerType": "for-rent" if transaction_type == "rent" else "for-sale", "propertyTypes": "house,apartment"}
@@ -49,8 +79,9 @@ class ImmoscoopScraper(BasePropertyScraper):
             params['epcLabels'] = ','.join(str(s).strip() for s in epc_scores)
         if postal_codes:
             clean_codes = [c.replace('BE-', '').strip() for c in postal_codes if c.replace('BE-', '').strip().isdigit()]
-            if clean_codes:
-                params['postalCodes'] = ','.join(clean_codes)
+            locations = self._location_slugs(clean_codes)
+            if locations:
+                params['locations'] = ','.join(locations)
         return "https://www.immoscoop.be/en/search/query?" + urlencode(params)
 
     
@@ -278,6 +309,12 @@ class ImmoscoopScraper(BasePropertyScraper):
                         except json.JSONDecodeError:
                             continue
                 
+                # Current site: server-rendered page with JSON-LD and a features list.
+                property_data = self._extract_from_page_markup(soup, property_url)
+                if property_data:
+                    print("   ✅ Parsed the server-rendered listing page")
+                    return property_data
+
                 # Final fallback: Extract basic property information from HTML
                 print("   ⚠ Using basic HTML parsing as final fallback")
                 property_data = self._extract_immoscoop_data(soup, property_url)
@@ -296,6 +333,128 @@ class ImmoscoopScraper(BasePropertyScraper):
             print(f"   Error scraping Immoscoop property: {e}")
             return None
     
+    def _extract_from_page_markup(self, soup: BeautifulSoup, property_url: str) -> Optional[Dict]:
+        """Read a listing from the server-rendered page: schema.org JSON-LD for price, address,
+        coordinates and photos, the meta description for surface and EPC, and the features
+        list (<dt>/<dd>) for the rest. The old window.__NEXT_DATA__ block no longer exists."""
+        try:
+            blocks = {}
+            for script in soup.find_all('script', {'type': 'application/ld+json'}):
+                try:
+                    data = json.loads(script.string or '')
+                except json.JSONDecodeError:
+                    continue
+                for item in data if isinstance(data, list) else [data]:
+                    if isinstance(item, dict) and item.get('@type'):
+                        blocks.setdefault(str(item['@type']), item)
+            product = blocks.get('Product') or {}
+            place = next((v for k, v in blocks.items() if k != 'Product' and v.get('address')), {})
+            address = place.get('address') or {}
+            geo = place.get('geo') or {}
+
+            try:
+                price = float((product.get('offers') or {}).get('price') or 0)
+            except (TypeError, ValueError):
+                price = 0
+            postcode = str(address.get('postalCode') or '')
+            if not postcode:
+                match = re.search(r'/(\d{4})-', property_url)
+                postcode = match.group(1) if match else ''
+            if price <= 0 or not postcode:
+                return None
+
+            features = {}
+            for term in soup.find_all('dt'):
+                detail = term.find_next_sibling('dd')
+                label = term.get_text(' ', strip=True)
+                if detail and label and label not in features:
+                    features[label] = detail.get_text(' ', strip=True)
+
+            meta = soup.find('meta', {'name': 'description'})
+            summary = meta.get('content', '') if meta else ''
+
+            def number(text):
+                found = re.search(r'\d+(?:[.,]\d+)?', str(text or '').replace('\u202f', ''))
+                return float(found.group(0).replace(',', '.')) if found else None
+
+            surface_area = number(features.get('Surface'))
+            if surface_area is None:
+                found = re.search(r'Surface\s+(\d+)\s*m', summary)
+                surface_area = float(found.group(1)) if found else None
+            epc = re.search(r'EPC\s+([A-G][+]{0,2})', summary)
+            bathrooms = re.search(r'(\d+)\s+Bathroom', summary)
+            bedrooms = place.get('numberOfBedrooms')
+            if bedrooms is None:
+                found = re.search(r'(\d+)\s+Bedroom', summary)
+                bedrooms = int(found.group(1)) if found else None
+            year = next((number(v) for k, v in features.items() if re.search(r'construction year|year of construction|built', k, re.I)), None)
+
+            type_text = (features.get('Type of property') or product.get('name') or '').lower()
+            property_type = next((t for key, t in (('apartment', 'apartment'), ('flat', 'apartment'), ('studio', 'studio'), ('house', 'house'), ('villa', 'house')) if key in type_text), 'house')
+
+            description = ''
+            heading = soup.find(lambda tag: tag.name in ('h2', 'h3') and tag.get_text(strip=True) == 'Description')
+            if heading and heading.parent:
+                description = heading.parent.get_text(' ', strip=True)
+                description = description.replace('Description', '', 1).replace('The description is not available in English.', '').strip()
+
+            translation = self.translator.prepare_description(description)
+            images = []
+            for image in product.get('image') or []:
+                url = image.get('url') if isinstance(image, dict) else image
+                if isinstance(url, str) and url.startswith('http') and url not in images:
+                    images.append(url)
+
+            street = str(address.get('streetAddress') or '')
+            city = str(address.get('addressLocality') or '')
+            full_location = f"{street}, {postcode} {city}".strip(', ')
+            details = {
+                'Surface': f"{int(surface_area)}m²" if surface_area else None,
+                'Bedrooms': bedrooms,
+                'Bathrooms': int(bathrooms.group(1)) if bathrooms else None,
+                'EPC Score': epc.group(1) if epc else None,
+                'Property Type': property_type.title(),
+                'Description Language': (translation['detected_language'] or '').upper(),
+                'Description (Original)': description,
+                'Description (English)': translation['translated'],
+                **{label: value for label, value in features.items()},
+            }
+            for index, url in enumerate(images, 1):
+                details[f'Image {index} URL'] = url
+
+            property_data = {
+                'url': property_url,
+                'id': self._extract_id_from_url(property_url),
+                'source': 'immoscoop',
+                'name': product.get('name') or full_location,
+                'title': product.get('name'),
+                'price': price,
+                'location': full_location,
+                'address': street,
+                'city': city,
+                'postcode': postcode,
+                'property_type': property_type,
+                'surface_area': int(surface_area) if surface_area else None,
+                'bedrooms': bedrooms,
+                'bathrooms': int(bathrooms.group(1)) if bathrooms else None,
+                'construction_year': int(year) if year else None,
+                'epc_score': epc.group(1) if epc else None,
+                'latitude': geo.get('latitude'),
+                'longitude': geo.get('longitude'),
+                'description': description,
+                'description_english': translation['translated'],
+                'description_language': translation['detected_language'],
+                'has_tenant': self._check_tenant_situation(description),
+                'image_url_1': images[0] if images else None,
+                'image_url_2': images[1] if len(images) > 1 else None,
+                'images': images,
+                'all_property_details': {k: v for k, v in details.items() if v not in (None, '')},
+            }
+            return self._apply_under_option_badge(property_data, soup)
+        except Exception as exc:
+            print(f"   ⚠ Could not read the listing page markup: {exc}")
+            return None
+
     def _extract_immoscoop_data(self, soup: BeautifulSoup, property_url: str) -> Optional[Dict]:
         """Extract property data from Immoscoop HTML using BeautifulSoup."""
         try:

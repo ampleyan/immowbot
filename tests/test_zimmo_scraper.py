@@ -165,3 +165,23 @@ class ZimmoScraperTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ZimmoGalleryTest(unittest.TestCase):
+    def page(self, images):
+        import json
+        state = {"LISTING_DETAIL_ABC12": {"files": {"images": images}}}
+        return BeautifulSoup(f'<script id="ng-state" type="application/json">{json.dumps(state)}</script>'
+                             '<img src="https://files.zimmo.be/x/listings/1/images/first">', "html.parser")
+
+    def test_every_photo_comes_from_the_page_state_largest_size_first_in_order(self):
+        soup = self.page([
+            {"order": 2, "thumbnails": {"z-detail-328": "https://f/b-328", "z-detail-1300": "https://f/b-1300"}},
+            {"order": 1, "thumbnails": {"z-detail-672": "https://f/a-672", "z-detail-1300": "https://f/a-1300"}},
+            {"order": 3, "thumbnails": {"z-detail-328": "https://f/c-328"}},
+            {"order": 4, "thumbnails": {}},
+        ])
+        self.assertEqual(ZimmoScraper._extract_zimmo_images(soup), ["https://f/a-1300", "https://f/b-1300", "https://f/c-328"])
+
+    def test_falls_back_to_visible_images_when_the_state_has_none(self):
+        self.assertEqual(ZimmoScraper._extract_zimmo_images(self.page([])), ["https://files.zimmo.be/x/listings/1/images/first"])
