@@ -65,6 +65,14 @@ def _matches_rental_filters(listing, config):
             return False
         if (lower is not None and value < lower) or (upper is not None and value > upper):
             return False
+    total_budget = config.get("max_total_monthly_cost")
+    charges = listing.get("monthly_charges")
+    if total_budget is not None and charges not in (None, ""):
+        try:
+            if float(listing.get("price")) + float(charges) > total_budget:
+                return False
+        except (TypeError, ValueError):
+            pass
     return True
 
 

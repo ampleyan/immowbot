@@ -209,7 +209,7 @@ class PropertyStore:
         if row is None:
             return None
         result = to_dict(row)
-        result["config"] = result.pop("config_json")
+        result["config"] = normalize_search_config(result.pop("config_json"))
         return result
 
     def get_search_by_name(self, user_id, name):

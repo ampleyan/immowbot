@@ -7,7 +7,7 @@ defineOptions({ name: 'AdminSettings' })
 const PORTALS = ['immoweb', 'zimmo', 'immoscoop', 'realo', 'immovlan']
 const EPC_LABELS = ['A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
 const PROPERTY_TYPES = ['house', 'apartment', 'duplex', 'penthouse', 'ground floor']
-const DEFAULT_WEIGHTS = { price: 30, surface_area: 25, bedrooms: 15, epc: 20, completeness: 10 }
+const DEFAULT_WEIGHTS = { price: 33, surface_area: 28, bedrooms: 17, epc: 22, market_value: 0, commute: 0, affordability: 0, monthly_total: 0 }
 const DEFAULT_CONFIG = {
   postcodes: [], max_price: 385000, min_surface_area: 80, min_bedrooms: 2,
   outdoor_features: [], building_age: 'any', min_construction_year: null,
@@ -305,7 +305,7 @@ onBeforeUnmount(() => {
         <div class="settings-subsection">
           <h3>Score importance</h3>
           <div class="settings-grid">
-            <label v-for="(label, key) in { price: 'Price (lower is better)', surface_area: 'Surface', bedrooms: 'Bedrooms', epc: 'EPC', completeness: 'Completeness' }" :key="key" class="settings-field"><span>{{ label }} (%)</span><input v-model.number="config.score_weights[key]" type="number" min="0" max="100" step="5" /></label>
+            <label v-for="(label, key) in { price: 'Budget fit', surface_area: 'Surface', bedrooms: 'Bedrooms', epc: 'EPC', market_value: 'Value vs similar listings', commute: 'Commute proximity', affordability: 'Cash affordability' }" :key="key" class="settings-field"><span>{{ label }} (%)</span><input v-model.number="config.score_weights[key]" type="number" min="0" max="100" step="5" /></label>
           </div>
           <p :class="['settings-hint', { 'settings-error': weightTotal !== 100 }]">Weight total: {{ weightTotal }}% (should equal 100%)</p>
         </div>

@@ -9,7 +9,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from src.buyer.property_scoring import calculate_home_score, exclusion_reasons
+from src.buyer.property_scoring import exclusion_reasons
+from src.buyer.listing_reader import score_listing_context
 
 TIMEZONE = ZoneInfo("Europe/Brussels")
 RUN_AT_PATTERN = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
@@ -47,12 +48,11 @@ def next_run_at(now, last_run_at, interval_days, run_at):
 
 
 def matching_new_listings(store, user_id, run_id, transaction, config):
-    listings = store.new_listings_for_run(user_id, run_id)
-    if transaction == "sale":
-        listings = [item for item in listings if not exclusion_reasons(item, config)]
-        listings.sort(key=lambda item: calculate_home_score(item, config).get("score") or 0, reverse=True)
-    else:
-        listings.sort(key=lambda item: item.get("price") or 0)
+    new_listings = store.new_listings_for_run(user_id, run_id)
+    market_pool = store.latest_listings(transaction, user_id)
+    listings = score_listing_context(new_listings, config, transaction, market_pool=market_pool)
+    listings = [item for item in listings if not exclusion_reasons(item, config)]
+    listings.sort(key=lambda item: item.get("_score") or 0, reverse=True)
     return listings
 
 

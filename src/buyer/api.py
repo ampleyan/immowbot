@@ -23,8 +23,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from sse_starlette.sse import EventSourceResponse
 
-from src.buyer.property_scoring import calculate_home_score, exclusion_reasons
-from src.buyer.purchase_calculator import calculate_purchase_estimate
+from src.buyer.property_scoring import exclusion_reasons
 from src.buyer.database import load_database_settings
 from src.buyer.property_store import PropertyStore
 from src.buyer.runtime_settings import read_runtime_settings, write_runtime_settings
@@ -35,7 +34,7 @@ from src.buyer.smart_lists import BUILTIN_SMART_LISTS, explain_rule_match, match
 from src.buyer.change_tracking import diff_versions
 from src.buyer.duplicate_detection import duplicate_groups
 from src.buyer.collection_runner import CollectionQueue
-from src.buyer.listing_reader import read_listing_results
+from src.buyer.listing_reader import read_listing_results, score_listing_context
 from src.buyer import automation
 
 SEARCH_NAME = "antwerp-home"
@@ -807,14 +806,19 @@ def get_list_items(request: Request, list_id: int):
     user_id = user["id"]
     store = get_store()
     try:
-        search_id = _get_or_init_search_id(store, user_id)
-        config = store.get_search(search_id)["config"]
+        list_items = store.get_list_items(user_id, list_id)
         enriched = []
-        for listing in store.get_list_items(user_id, list_id):
-            scored = calculate_home_score(listing, config)
-            purchase = calculate_purchase_estimate(listing, config)
-            workflow = store.get_workflow(user_id, listing.get("source", ""), listing.get("source_listing_id", ""))
-            enriched.append({**listing, "_score": scored["score"], "_components": scored["components"], "_workflow": workflow, "_purchase_estimate": purchase})
+        for transaction in ("sale", "rent"):
+            subset = [item for item in list_items if item.get("transaction_type") == transaction]
+            if not subset:
+                continue
+            search_id = _search_id_for_transaction(store, user_id, transaction)
+            config = store.get_search(search_id)["config"]
+            market_pool = store.latest_listings(transaction, user_id)
+            for listing in score_listing_context(subset, config, transaction, market_pool=market_pool):
+                workflow = store.get_workflow(user_id, listing.get("source", ""), listing.get("source_listing_id", ""))
+                listing["_workflow"] = workflow
+                enriched.append(listing)
         return enriched
     finally:
         store.close()
@@ -1256,16 +1260,17 @@ def _smart_listing_results(store, user_id, rule):
     search_id = _get_or_init_search_id(store, user_id)
     config = store.get_search(search_id)["config"]
     needs_rating = rule and rule.get("rating_min") is not None
+    listings = store.latest_listings("sale", user_id)
     results = []
-    for listing in store.latest_listings("sale", user_id):
-        scored = calculate_home_score(listing, config)
-        purchase = calculate_purchase_estimate(listing, config)
+    for listing in score_listing_context(listings, config, "sale", market_pool=listings):
+        score = listing["_score"]
+        purchase = listing["_purchase_estimate"]
         workflow = store.get_workflow(user_id, listing.get("source", ""), listing.get("source_listing_id", "")) if needs_rating else None
         rating = (workflow or {}).get("rating")
-        if matches_rule(listing, rule, scored["score"], purchase, rating=rating):
+        if matches_rule(listing, rule, score, purchase, rating=rating):
             if not needs_rating:
                 workflow = store.get_workflow(user_id, listing.get("source", ""), listing.get("source_listing_id", ""))
-            results.append({**listing, "_score": scored["score"], "_components": scored["components"], "_workflow": workflow, "_purchase_estimate": purchase, "_smart_list_reason": explain_rule_match(listing, rule, scored["score"], purchase, rating=rating)})
+            results.append({**listing, "_workflow": workflow, "_smart_list_reason": explain_rule_match(listing, rule, score, purchase, rating=rating)})
     return results
 
 
@@ -1359,7 +1364,7 @@ def export_interested(request: Request):
     try:
         search_id = _get_or_init_search_id(store, user_id)
         config = store.get_search(search_id)["config"]
-        listings = store.latest_listings("sale", user_id)
+        listings = score_listing_context(store.latest_listings("sale", user_id), config, "sale")
         all_notes = store.get_all_notes(user_id)
         rows = []
         for listing in listings:
@@ -1369,7 +1374,6 @@ def export_interested(request: Request):
             status = (workflow or {}).get("status", "New")
             if status not in EXPORT_STATUSES:
                 continue
-            scored = calculate_home_score(listing, config)
             note = all_notes.get((src, lid), "")
             rows.append({
                 "status": status,
@@ -1382,7 +1386,7 @@ def export_interested(request: Request):
                 "bedrooms": listing.get("bedrooms"),
                 "epc": listing.get("epc_score"),
                 "year": listing.get("construction_year"),
-                "score": round(scored["score"]) if scored["score"] is not None else None,
+                "score": round(listing["_score"]) if listing["_score"] is not None else None,
                 "url": listing.get("url", ""),
                 "source": src,
                 "agent": (workflow or {}).get("agent_name", ""),

@@ -4,7 +4,7 @@ from math import asin, cos, radians, sin, sqrt
 def commute_estimate(listing, destinations):
     lat, lon = listing.get("latitude"), listing.get("longitude")
     if lat in (None, "") or lon in (None, ""):
-        return {"available": False, "reason": "listing coordinates unavailable", "score": None, "destinations": []}
+        return {"available": False, "reason": "listing coordinates unavailable", "score": None, "method": "straight-line distance estimate", "destinations": []}
     results = []
     for destination in destinations or []:
         if not destination.get("enabled", True) or destination.get("latitude") in (None, "") or destination.get("longitude") in (None, ""):
@@ -14,8 +14,8 @@ def commute_estimate(listing, destinations):
         maximum = float(destination.get("max_minutes") or 60)
         results.append({"name": destination.get("name") or "Destination", "distance_km": round(distance, 1), "minutes": minutes, "mode": destination.get("mode", "driving"), "score": round(max(0, min(100, (1 - minutes / maximum) * 100)), 1)})
     if not results:
-        return {"available": False, "reason": "no configured destinations", "score": None, "destinations": []}
-    return {"available": True, "score": round(sum(item["score"] for item in results) / len(results), 1), "destinations": results}
+        return {"available": False, "reason": "no configured destinations", "score": None, "method": "straight-line distance estimate", "destinations": []}
+    return {"available": True, "score": round(sum(item["score"] for item in results) / len(results), 1), "method": "straight-line distance estimate", "destinations": results}
 
 
 def _distance_km(lat1, lon1, lat2, lon2):

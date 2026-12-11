@@ -8,7 +8,7 @@ import streamlit as st
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from src.buyer.database import load_database_settings
-from src.buyer.property_scoring import calculate_home_score
+from src.buyer.listing_reader import score_listing_context
 from src.buyer.property_store import PropertyStore
 from src.buyer.search_config import DEFAULT_HOME_SEARCH
 
@@ -403,10 +403,7 @@ def _render_collection_controls(store_dsn, search_id):
 
 
 def _score_and_filter(listings, config):
-    results = []
-    for listing in listings:
-        result = calculate_home_score(listing, config)
-        results.append({**listing, "_score": result["score"], "_components": result["components"], "_exclusions": result["exclusions"]})
+    results = score_listing_context(listings, config, "sale", market_pool=listings)
     results.sort(key=lambda x: (x["_score"] is None, -(x["_score"] or 0)))
     return results
 

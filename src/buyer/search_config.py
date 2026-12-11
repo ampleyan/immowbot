@@ -1,11 +1,21 @@
 AVAILABLE_PORTALS = ("immoweb", "immoscoop", "zimmo", "realo", "immovlan")
-DEFAULT_SCORE_WEIGHTS = {"price": 30, "surface_area": 25, "bedrooms": 15, "epc": 20, "completeness": 10}
+DEFAULT_SCORE_WEIGHTS = {
+    "price": 33,
+    "surface_area": 28,
+    "bedrooms": 17,
+    "epc": 22,
+    "market_value": 0,
+    "commute": 0,
+    "affordability": 0,
+    "monthly_total": 0,
+}
 
 DEFAULT_HOME_SEARCH = {
     "postcodes": ["2000", "2018"],
     "property_types": ["house", "apartment"],
     "min_price": None,
     "max_price": 385000,
+    "max_total_monthly_cost": None,
     "min_surface_area": 80,
     "min_bedrooms": 2,
     "outdoor_features": [],
@@ -39,6 +49,7 @@ RENT_SEARCH_NAME = "antwerp-rent"
 DEFAULT_RENT_SEARCH = {
     **DEFAULT_HOME_SEARCH,
     "max_price": 1500,
+    "max_total_monthly_cost": None,
     "min_surface_area": None,
     "min_bedrooms": None,
     "epc_labels": [],
@@ -77,8 +88,32 @@ def normalize_search_config(data):
     config["building_age"] = str(data.get("building_age", "any")).strip().lower()
     config["include_under_option"] = data.get("include_under_option", True) is not False
     config["scrape_mode"] = str(data.get("scrape_mode", "all")).strip().lower()
-    config["score_weights"] = {key: int(value) for key, value in dict(data.get("score_weights", DEFAULT_SCORE_WEIGHTS)).items()}
-    for key in ("min_price", "max_price", "min_surface_area", "max_surface_area", "min_bedrooms", "min_construction_year", "max_construction_year", "max_pages", "starting_capital", "emergency_reserve", "monthly_net_income", "monthly_debt_payments", "loan_term_years", "bank_costs"):
+    saved_weights = dict(data.get("score_weights", {}))
+    legacy_completeness_weight = saved_weights.pop("completeness", None)
+    unknown_weights = set(saved_weights) - set(DEFAULT_SCORE_WEIGHTS)
+    if unknown_weights:
+        raise ValueError(f"unknown score weights: {', '.join(sorted(unknown_weights))}")
+    if legacy_completeness_weight is not None:
+        legacy_completeness_weight = int(legacy_completeness_weight)
+        if legacy_completeness_weight < 0:
+            raise ValueError("score weights cannot be negative")
+        raw_weights = {key: int(saved_weights.get(key, 0)) for key in DEFAULT_SCORE_WEIGHTS}
+        if any(value < 0 for value in raw_weights.values()):
+            raise ValueError("score weights cannot be negative")
+        active_total = sum(raw_weights.values())
+        if active_total:
+            normalized = {key: round(value * 100 / active_total) for key, value in raw_weights.items()}
+            adjustment_key = max(raw_weights, key=raw_weights.get)
+            normalized[adjustment_key] += 100 - sum(normalized.values())
+            config["score_weights"] = normalized
+        else:
+            config["score_weights"] = dict(DEFAULT_SCORE_WEIGHTS)
+    else:
+        config["score_weights"] = {
+            key: int(saved_weights.get(key, default))
+            for key, default in DEFAULT_SCORE_WEIGHTS.items()
+        }
+    for key in ("min_price", "max_price", "max_total_monthly_cost", "min_surface_area", "max_surface_area", "min_bedrooms", "min_construction_year", "max_construction_year", "max_pages", "starting_capital", "emergency_reserve", "monthly_net_income", "monthly_debt_payments", "loan_term_years", "bank_costs"):
         value = data.get(key)
         config[key] = None if value in (None, "") else int(value)
     for key in ("interest_rate", "debt_service_ratio", "loan_to_value", "registration_tax_rate", "vat_rate", "notary_rate", "mortgage_rate"):
@@ -99,10 +134,10 @@ def normalize_search_config(data):
     if config["scrape_mode"] not in {"all", "delta"}:
         raise ValueError("scrape_mode must be all or delta")
     if set(config["score_weights"]) != set(DEFAULT_SCORE_WEIGHTS) or any(value < 0 for value in config["score_weights"].values()) or sum(config["score_weights"].values()) != 100:
-        raise ValueError("score_weights must contain the five score parameters and total 100")
+        raise ValueError("score_weights must contain supported parameters and total 100")
     if config["max_pages"] is None or config["max_pages"] < 1:
         raise ValueError("max_pages must be at least 1")
-    for key in ("min_price", "max_price", "min_surface_area", "max_surface_area", "min_bedrooms", "min_construction_year", "max_construction_year"):
+    for key in ("min_price", "max_price", "max_total_monthly_cost", "min_surface_area", "max_surface_area", "min_bedrooms", "min_construction_year", "max_construction_year"):
         if config[key] is not None and config[key] < 0:
             raise ValueError(f"{key} cannot be negative")
     if config["min_price"] is not None and config["max_price"] is not None and config["min_price"] > config["max_price"]:

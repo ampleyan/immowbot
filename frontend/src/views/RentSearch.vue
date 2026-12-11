@@ -21,6 +21,7 @@ const sources = [
 const propertyTypes = [['apartment', 'Apartments (including studios)'], ['house', 'Houses'], ['studio', 'Studios']]
 const epcGrades = ['A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
 const config = ref(null)
+const scoreWeightTotal = computed(() => Object.values(config.value?.score_weights || {}).reduce((sum, value) => sum + Number(value || 0), 0))
 const postcodes = ref('')
 const error = ref('')
 const notice = ref('')
@@ -59,7 +60,11 @@ async function load() {
   error.value = ''
   try {
     const saved = await api.getConfig(true)
-    config.value = { property_types: ['house', 'apartment'], epc_labels: [], max_pages: 5, ...saved }
+    config.value = {
+      property_types: ['house', 'apartment'], epc_labels: [], max_pages: 5,
+      ...saved,
+      score_weights: { price: 33, surface_area: 28, bedrooms: 17, epc: 22, market_value: 0, commute: 0, affordability: 0, monthly_total: 0, ...(saved.score_weights || {}) },
+    }
     postcodes.value = config.value.postcodes.join(', ')
     savedBudget.value = config.value.max_price
   } catch {
@@ -76,6 +81,7 @@ async function save(run) {
       postcodes: postcodes.value.split(/[\s,]+/).filter(Boolean),
       min_price: config.value.min_price,
       max_price: config.value.max_price,
+      max_total_monthly_cost: config.value.max_total_monthly_cost,
       min_bedrooms: config.value.min_bedrooms,
       min_surface_area: config.value.min_surface_area,
       max_surface_area: config.value.max_surface_area,
@@ -83,6 +89,7 @@ async function save(run) {
       epc_labels: config.value.epc_labels,
       max_pages: config.value.max_pages,
       portals: config.value.portals,
+      score_weights: config.value.score_weights,
     }, true)
     savedBudget.value = config.value.max_price
     window.dispatchEvent(new Event('rent-search-config-updated'))
@@ -173,8 +180,8 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
       <p v-if="savedBudget" class="rent-budget-summary">Budget up to €{{ savedBudget }} / month</p>
       <SearchSettingsDialog
         ref="dialog" title="Rent search settings" subtitle="Properties to rent" rental
-        :busy="busy" :can-save="Boolean(config) && config.portals.length > 0 && config.property_types.length > 0"
-        :can-run="!searchBusy" :message="error || notice" :failed="Boolean(error)"
+        :busy="busy" :can-save="Boolean(config) && config.portals.length > 0 && config.property_types.length > 0 && scoreWeightTotal === 100"
+        :can-run="!searchBusy && scoreWeightTotal === 100" :message="error || notice" :failed="Boolean(error)"
         @save="save(false)" @run="save(true)"
       >
         <template #filters>
@@ -192,6 +199,10 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
             <label class="filter-field">Max monthly rent (€)
               <input v-model.number="config.max_price" type="number" min="1" placeholder="Any" />
             </label>
+            <label class="filter-field">Max total monthly cost (€)
+              <input v-model.number="config.max_total_monthly_cost" type="number" min="1" placeholder="Rent + reported charges" />
+            </label>
+            <p class="settings-hint">Applies when the listing reports monthly charges. Utilities not included in the listing are not estimated.</p>
             <label class="filter-field">Min bedrooms
               <input v-model.number="config.min_bedrooms" type="number" min="0" />
             </label>
@@ -217,6 +228,17 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
                   <input v-model="config.epc_labels" type="checkbox" :value="grade" /> {{ grade }}
                 </label>
               </div>
+          </fieldset>
+          <fieldset>
+            <legend>Ranking weights</legend>
+            <div class="rent-weight-grid">
+              <label v-for="(label, key) in { price: 'Rent budget fit', surface_area: 'Surface', bedrooms: 'Bedrooms', epc: 'EPC', market_value: 'Value vs similar listings', commute: 'Commute proximity', monthly_total: 'Total cost fit' }" :key="key">
+                <span>{{ label }} (%)</span>
+                <input v-model.number="config.score_weights[key]" type="number" min="0" max="100" step="5" />
+              </label>
+            </div>
+            <p :class="['settings-hint', { 'settings-error': scoreWeightTotal !== 100 }]">Weight total: {{ scoreWeightTotal }}% (must equal 100%).</p>
+            <p class="settings-hint">Value needs at least 3 similar asking listings. Commute is a rough distance estimate. Total cost scoring needs a max total budget and reported monthly charges.</p>
           </fieldset>
           </div>
         </template>
@@ -252,6 +274,9 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
 .rent-page-limit { margin-top:.5rem; }
 .rent-workspace h1 { font-size: 1.4rem; margin-bottom: .65rem; }
 .rent-settings-actions, .rent-sources { display: flex; flex-wrap: wrap; gap: .5rem; }
+.rent-weight-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:.55rem .8rem; }
+.rent-weight-grid label { display:grid; grid-template-columns:1fr 4rem; align-items:center; gap:.45rem; }
+.rent-weight-grid input { width:100%; min-height:2.5rem; }
 .rent-settings-actions :is(a, button) { min-height: 44px; }
 .rent-run-summary { margin-bottom:.75rem; padding:.7rem; border:1px solid #E5CFDA; border-radius:8px; }
 .rent-run-summary summary { cursor:pointer; font-weight:700; }

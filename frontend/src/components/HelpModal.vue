@@ -23,7 +23,7 @@ defineProps({
             <li><strong>Alerts tab</strong> — new matches shown as scored cards with inline detail panel</li>
             <li><strong>Score circle</strong> — score shown as a circle on the listing photo (green ≥75, yellow 55–74, red &lt;55)</li>
             <li><strong>Translate selected</strong> — select listings and translate descriptions on demand; progress shown on the page</li>
-            <li><strong>Score clarity</strong> — scores use the five weighted match factors below; parking, outdoor space, price changes, listing age, tenants and charges remain visible as separate facts.</li>
+            <li><strong>Score factors</strong> — Buy and Rent can weight comparable value, commute, affordability, and total rent separately. New factors start at 0% until you adjust the weights.</li>
             <li><strong>New filters</strong> — score range, price range, construction year, max monthly charges, has parking, owner-occupied</li>
             <li><strong>Card badges</strong> — ↓ price reduced, tenant in place, €X/mo charges, 🅿 parking, floor in specs</li>
             <li><strong>JSON backups</strong> — full listing snapshot saved to <code>data/backups/</code> after each run</li>
@@ -85,14 +85,17 @@ defineProps({
           <table class="help-table">
             <thead><tr><th>Component</th><th>Default weight</th><th>How it contributes</th></tr></thead>
             <tbody>
-              <tr><td>Price headroom</td><td>30%</td><td>Higher for prices further below your maximum budget</td></tr>
-              <tr><td>Surface area</td><td>25%</td><td>Reaches full credit at 125% of your minimum area</td></tr>
-              <tr><td>Bedrooms</td><td>15%</td><td>Reaches full credit at 125% of your minimum bedrooms</td></tr>
+              <tr><td>Price headroom</td><td>33%</td><td>Higher for prices further below your maximum budget</td></tr>
+              <tr><td>Surface area</td><td>28%</td><td>Reaches full credit at 125% of your minimum area</td></tr>
+              <tr><td>Bedrooms</td><td>17%</td><td>Reaches full credit at 125% of your minimum bedrooms</td></tr>
               <tr><td>EPC</td><td>20%</td><td>A grades score highest; G scores zero</td></tr>
-              <tr><td>Listing completeness</td><td>10%</td><td>Seven key listing fields are present</td></tr>
+                            <tr><td>Value vs similar listings</td><td>Optional · 0%</td><td>Asking €/m² percentile among at least 3 similar listings in your collection</td></tr>
+              <tr><td>Commute proximity</td><td>Optional · 0%</td><td>Distance-based estimate for your saved destinations, not route timing</td></tr>
+              <tr><td>Cash affordability</td><td>Optional · 0%</td><td>Estimated available cash compared with the cash needed to buy</td></tr>
+              <tr><td>Rent + charges</td><td>Optional · 0%</td><td>Rent plus reported charges against your separate total-cost cap</td></tr>
             </tbody>
           </table>
-          <p>Configured preferences and listing completeness are included; their weights are rescaled to total 100. This keeps optional Rent filters from earning free points. Outdoor space, parking, price changes, listing age, tenants and charges remain separate facts and do not alter the match score. EPC describes energy performance, not green-finance eligibility.</p>
+          <p>Data completeness is shown separately as the number of key fields provided and does not change match desirability. Enabled factors with available data are rescaled to total 100. Missing optional data is omitted rather than treated as a perfect or poor match. Comparisons use current asking listings from your own collection, not confirmed sale prices. Set a separate maximum total monthly cost to use Rent + charges scoring. Outdoor space, parking, price changes, listing age, tenants and charges remain separate facts unless you choose the Rent + charges factor. EPC describes energy performance, not green-finance eligibility.</p>
         </section>
 
       </div>

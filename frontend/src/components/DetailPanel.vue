@@ -96,6 +96,15 @@ async function copyContact() {
 const agentName = computed(() => workflow.value.agent_name || props.listing.agent_name)
 const agentPhone = computed(() => workflow.value.agent_phone || props.listing.agent_phone)
 const agentEmail = computed(() => workflow.value.agent_email || props.listing.agent_email)
+const missingCoreFieldLabels = computed(() => {
+  const labels = { price: 'price', postcode: 'postcode', property_type: 'property type', surface_area: 'living area', bedrooms: 'bedrooms', epc_score: 'EPC', url: 'source link' }
+  return (props.listing._data_completeness?.missing || []).map(field => labels[field] || field)
+})
+const marketComparisonVariance = computed(() => {
+  const difference = props.listing._market_comparison?.difference_percent
+  if (difference === null || difference === undefined) return ''
+  return difference === 0 ? 'At' : `${Math.abs(difference).toFixed(1)}% ${difference < 0 ? 'below' : 'above'}`
+})
 
 const agentMailto = computed(() => {
   const email = agentEmail.value
@@ -214,6 +223,7 @@ const factGroups = computed(() => {
       title: 'Property',
       facts: [
         makeFact('Bathrooms', l.bathrooms),
+        makeFact('Building condition', l.building_state || (l.all_property_details || {})['State building']),
         makeFact('Floor', l.floor),
         makeFact('Parking', l.parking, typeof l.parking === 'number' ? `${l.parking} spaces` : l.parking),
         makeFact('Terrace', l.terrace, typeof l.terrace === 'number' ? formatArea(l.terrace) : formatBoolean(l.terrace)),
@@ -348,9 +358,15 @@ function interactionDate(value) {
         </div>
       </div>
 
-      <div v-if="listing.transaction_type === 'rent' && listing.price && listing.monthly_charges != null" class="rental-monthly-total">
-        <strong>{{ fmtPrice(Number(listing.price) + Number(listing.monthly_charges)) }} / month</strong>
-        <span>{{ fmtPrice(listing.price) }} rent + {{ fmtPrice(listing.monthly_charges) }} reported charges</span>
+      <div v-if="listing.transaction_type === 'rent' && listing.price" class="rental-monthly-total">
+        <template v-if="listing.monthly_charges !== null && listing.monthly_charges !== undefined && listing.monthly_charges !== '' && Number.isFinite(Number(listing.monthly_charges))">
+          <strong>{{ fmtPrice(Number(listing.price) + Number(listing.monthly_charges)) }} / month including reported charges</strong>
+          <span>{{ fmtPrice(listing.price) }} rent + {{ fmtPrice(listing.monthly_charges) }} reported charges. Unreported utilities are not included.</span>
+        </template>
+        <template v-else>
+          <strong>{{ fmtPrice(listing.price) }} / month rent</strong>
+          <span>Charges are not reported, so the full monthly cost is unknown.</span>
+        </template>
       </div>
 
       <div v-if="factGroups.length" class="detail-facts">
@@ -376,11 +392,26 @@ function interactionDate(value) {
         <div :class="['score-title', `score-tone-${scoreBand(listing._score)?.key || 'review'}`]">
           Score {{ Math.round(listing._score) }} / 100 · {{ scoreBand(listing._score)?.label }}
         </div>
-        <p class="score-explainer">Points include bonuses and penalties; the final score is capped at 100.</p>
+        <p class="score-explainer">Only enabled factors with available data contribute. Missing optional data is left out and the remaining weights are rescaled.</p>
         <div v-for="component in scoreComponentRows(listing)" :key="component.key" class="score-row">
           <span>{{ component.label }}</span>
           <span :class="['score-val', { 'score-val-negative': component.points < 0 }]">{{ formatScorePoints(component.points) }}</span>
         </div>
+      </section>
+      <section v-if="listing._market_comparison?.available || (listing._score_weights?.market_value > 0)" class="score-section market-comparison-section">
+        <div class="score-title">Asking-price context</div>
+        <template v-if="listing._market_comparison?.available">
+          <div class="score-row"><span>This listing</span><strong>{{ fmtPrice(listing._market_comparison.price_per_sqm) }} / m²</strong></div>
+          <div class="score-row"><span>Similar-listing median</span><strong>{{ fmtPrice(listing._market_comparison.median_price_per_sqm) }} / m²</strong></div>
+          <p>{{ marketComparisonVariance }} the median across {{ listing._market_comparison.count }} similar asking listings in your collection. This is asking-price context, not a sold-price valuation.</p>
+        </template>
+        <p v-else>Not enough similar listings in your collection yet ({{ listing._market_comparison?.count || 0 }} found; 3 required).</p>
+      </section>
+      <section v-if="listing._data_completeness" class="score-section data-completeness-section">
+        <div class="score-title">Listing data completeness</div>
+        <div>{{ listing._data_completeness.present }} of {{ listing._data_completeness.total }} core fields are provided.</div>
+        <p v-if="missingCoreFieldLabels.length">Missing: {{ missingCoreFieldLabels.join(', ') }}</p>
+        <p>This measures available fields, not whether the listing information is verified.</p>
       </section>
 
       <div v-if="listing._explanation" class="explanation-section">
@@ -389,8 +420,9 @@ function interactionDate(value) {
       </div>
       <div v-if="listing._commute" class="commute-section">
         <div class="score-title">Commute</div>
-        <div v-if="listing._commute.available">Average commute score: {{ listing._commute.score }}/100</div>
-        <div v-for="destination in listing._commute.destinations" :key="destination.name" class="change-row">{{ destination.name }} <span>{{ destination.minutes }} min · {{ destination.distance_km }} km</span></div>
+        <div v-if="listing._commute.available">Distance-based fit: {{ listing._commute.score }}/100</div>
+        <div v-for="destination in listing._commute.destinations" :key="destination.name" class="change-row">{{ destination.name }} <span>~{{ destination.minutes }} min · {{ destination.distance_km }} km straight-line</span></div>
+        <p v-if="listing._commute.available">Rough estimate from straight-line distance; it does not account for roads, transit routes, or traffic.</p>
         <div v-if="!listing._commute.available" class="purchase-unavailable">{{ listing._commute.reason }}</div>
       </div>
 

@@ -470,6 +470,7 @@ html.theme-vlaams .search-input:focus { border-color: var(--gold); box-shadow: 0
 .filter-field input:focus,
 .filter-field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(232,62,140,0.12); }
 .chip-select { position: relative; }
+.chip-select.open { z-index: 30; }
 .chip-select-input { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; min-height: 2.05rem; border: 1px solid var(--field-line); border-radius: 6px; background: #fff; cursor: pointer; }
 .chip-select-input:focus, .chip-select.open .chip-select-input { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(232,62,140,0.12); outline: none; }
 .chip-select-chips { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0.3rem; min-width: 0; padding: 0.3rem 0.45rem; }

@@ -62,6 +62,15 @@ def exclusion_reasons(listing, config):
         reasons.append(f"type {listing['property_type']} not wanted")
     if rental and config.get("min_price") and listing["price"] < config["min_price"]:
         reasons.append(f"rent €{listing['price']:,.0f} < min €{config['min_price']:,.0f}")
+    total_budget = config.get("max_total_monthly_cost") if rental else None
+    charges = listing.get("monthly_charges")
+    if total_budget is not None and charges not in (None, ""):
+        try:
+            total_monthly_cost = float(listing["price"]) + float(charges)
+            if total_monthly_cost > total_budget:
+                reasons.append(f"rent plus reported charges €{total_monthly_cost:,.0f} > total monthly budget €{total_budget:,.0f}")
+        except (TypeError, ValueError):
+            pass
     if rental and config.get("max_surface_area") is not None:
         area = listing.get("surface_area")
         if area is None or area > config["max_surface_area"]:
@@ -100,12 +109,15 @@ def passes_hard_filters(listing, config):
 
 def calculate_home_score(listing, config):
     reasons = exclusion_reasons(listing, config)
+    factors = {}
     try:
         weights = config["score_weights"]
-        factors = {"completeness": _completeness(listing)}
-        active_weights = {"completeness": weights["completeness"]}
+        # Data completeness is reported separately from desirability. Missing
+        # scraped fields must not directly lower a listing's match score.
+        active_weights = {}
         if config.get("max_price") is not None:
-            factors["price"] = _price_headroom(listing.get("price") or 0, config["max_price"])
+            price = listing.get("price")
+            factors["price"] = _price_headroom(price, config["max_price"]) if price not in (None, "") else 0
             active_weights["price"] = weights["price"]
         if config.get("min_surface_area") is not None:
             factors["surface_area"] = _ratio_above_minimum(listing.get("surface_area") or 0, config["min_surface_area"])
@@ -116,6 +128,32 @@ def calculate_home_score(listing, config):
         if config.get("epc_labels"):
             factors["epc"] = EPC_FACTOR.get(_epc_label(listing.get("epc_score")), 0)
             active_weights["epc"] = weights["epc"]
+
+        comparison = listing.get("_market_comparison") or {}
+        if weights.get("market_value", 0) > 0 and comparison.get("available"):
+            factors["market_value"] = comparison["score"] / 100
+            active_weights["market_value"] = weights["market_value"]
+
+        commute = listing.get("_commute") or {}
+        if weights.get("commute", 0) > 0 and commute.get("available"):
+            factors["commute"] = commute["score"] / 100
+            active_weights["commute"] = weights["commute"]
+
+        purchase = listing.get("_purchase_estimate") or {}
+        if weights.get("affordability", 0) > 0 and listing.get("transaction_type") != "rent" and purchase.get("available"):
+            required_cash = float(purchase.get("required_cash") or 0)
+            available_cash = float(purchase.get("available_cash") or 0)
+            factors["affordability"] = min(1.0, available_cash / required_cash) if required_cash > 0 else 1.0
+            active_weights["affordability"] = weights["affordability"]
+
+        if weights.get("monthly_total", 0) > 0 and listing.get("transaction_type") == "rent" and config.get("max_total_monthly_cost") is not None and listing.get("monthly_charges") not in (None, ""):
+            try:
+                monthly_total = float(listing["price"]) + float(listing["monthly_charges"])
+            except (TypeError, ValueError):
+                monthly_total = None
+            if monthly_total is not None:
+                factors["monthly_total"] = _price_headroom(monthly_total, config["max_total_monthly_cost"])
+                active_weights["monthly_total"] = weights["monthly_total"]
 
         # Scale the active, configured factors to 100. A missing search
         # preference (such as rent area/bedroom/EPC) earns no free points and
@@ -128,7 +166,7 @@ def calculate_home_score(listing, config):
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         components = {}
     score = min(100, round(sum(components.values()), 2)) if components else None
-    return {"score": score, "components": components, "exclusions": reasons}
+    return {"score": score, "components": components, "factors": factors, "exclusions": reasons}
 
 
 def select_rent_comparables(listing, rentals):

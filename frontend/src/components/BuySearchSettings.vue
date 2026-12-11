@@ -24,7 +24,7 @@ const form = ref({
   min_construction_year: null,
   max_construction_year: null,
   scrape_mode: 'all',
-  score_weights: { price: 30, surface_area: 25, bedrooms: 15, epc: 20, completeness: 10 },
+  score_weights: { price: 33, surface_area: 28, bedrooms: 17, epc: 22, market_value: 0, commute: 0, affordability: 0, monthly_total: 0 },
   epc_labels: [],
   portals: [],
   property_types: [],
@@ -254,12 +254,13 @@ defineExpose({ open: () => dialog.value.open(), close: () => dialog.value.close(
 
           <label>Score importance (%)</label>
           <div class="score-weight-grid">
-            <label v-for="(label, key) in { price: 'Price', surface_area: 'Surface', bedrooms: 'Bedrooms', epc: 'EPC', completeness: 'Completeness' }" :key="key">
+              <label v-for="(label, key) in { price: 'Budget fit', surface_area: 'Surface', bedrooms: 'Bedrooms', epc: 'EPC', market_value: 'Value vs similar listings', commute: 'Commute proximity', affordability: 'Cash affordability' }" :key="key">
               <span>{{ label }}</span>
               <input v-model.number="form.score_weights[key]" type="number" min="0" max="100" step="5" />
             </label>
           </div>
           <div class="score-weight-total">Total: {{ Object.values(form.score_weights).reduce((sum, value) => sum + Number(value || 0), 0) }}% (must equal 100%)</div>
+            <p class="settings-hint">Similar-listing value needs at least 3 comparable asking listings. Commute uses a rough distance estimate.</p>
         </div>
       </div>
       </div>

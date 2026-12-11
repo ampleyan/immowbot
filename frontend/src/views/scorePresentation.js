@@ -9,7 +9,10 @@ const SCORE_COMPONENT_LABELS = {
   surface_area: 'Surface area',
   bedrooms: 'Bedrooms',
   epc: 'EPC',
-  completeness: 'Listing completeness',
+  market_value: 'Value vs similar listings',
+  commute: 'Commute proximity',
+  affordability: 'Cash affordability',
+  monthly_total: 'Rent + reported charges',
   yield: 'Rental yield',
 }
 
