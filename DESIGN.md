@@ -65,7 +65,7 @@ components:
 
 **Creative North Star: "The Buyer's Command Desk"**
 
-Immowbot's interface is a compact, practical workspace for managing a property search. A white header with burgundy text holds workspace navigation, and a tabbed Search settings dialog holds search criteria, sources and the automatic-search schedule above a light, neutral work area for reviewing listings. DM Sans and small, consistent labels keep the dense information legible; vivid pink marks the active path and primary actions.
+Immowbot's interface is a compact, practical workspace for managing a property search, shared by a few people on one household server. A white header with burgundy text holds workspace navigation, and a tabbed Search settings dialog holds search criteria, sources and the automatic-search schedule above a light, neutral work area for reviewing listings. DM Sans and small, consistent labels keep the dense information legible; vivid pink marks the active path and primary actions.
 
 The overall feel is calm and reassuring, without the stiffness of a generic corporate dashboard. Listing photographs and information remain the focus. The optional Vlaams theme uses near-black surfaces with Flemish gold accents while preserving the same layout and interaction patterns.
 
@@ -74,6 +74,7 @@ The overall feel is calm and reassuring, without the stiffness of a generic corp
 - Dark burgundy controls alongside a light neutral canvas
 - Vivid pink accents in the default theme; black and Flemish gold in the optional theme
 - Mostly flat surfaces, with restrained elevation for cards and overlays
+- The score is the signature of every listing: a ring in the score colour, never the pink accent
 
 ## Colors
 
@@ -123,6 +124,12 @@ The application fills the viewport. A white header carries two rows: workspaces 
 
 **Search settings** is one dialog for both Buy and Rent with three tabs: Filters, Sources, and Schedule and alerts. One footer offers Save and Save and run search. On phones it fills the screen. Telegram setup lives in Manage → Notifications because it belongs to the person, not a workspace.
 
+**Spacing and page rhythm.** One page gutter (`--page-pad`: 1.875rem on desktop, 0.75rem on phones) and four steps (`--space-1` 0.5rem, `--space-2` 0.75rem, `--space-3` 1rem, `--space-4` 1.5rem) set every outer margin. Page content centres in a 1480px column. Every page title (Today, Pipeline, Manage) shares one style: burgundy, 1.4rem. The Listings controls are stacked rows: search, then filters, then one Status row that also holds Triage (while viewing Pending) and Export.
+
+**Tablet (721–1100px).** Listing cards use a three-column grid (checkbox, 150px photo, details) with the description and actions spanning the full width underneath. Pipeline shows three columns; on phones it shows one status at a time behind a row of status tabs. Saved lists keep the create row to 32rem.
+
+**Map.** The map view has a Marker style toggle in its corner: Price pills (clustered, always available) or Cards (148px photo cards with price, facts and score). Cards show only when about twelve or fewer fit in view; otherwise the map stays on pills and shows a "Zoom in to see cards" hint. The choice persists per device.
+
 **Tokens and type.** Colour, radius and chrome tokens are CSS custom properties at the top of `frontend/src/style.css` (`--ink`, `--text-2`, `--line`, `--accent`, `--burgundy`, `--gold`, `--chrome-*`). The Vlaams theme overrides the `--chrome-*` set. New work uses tokens; older rules still contain literals and can be migrated as they are touched. The base size is `clamp(15px, 0.9vw + 6px, 17px)` and no text is set below 0.8rem (about 12px).
 
 ## Elevation & Depth
@@ -163,13 +170,21 @@ Controls and surfaces use modest rounded corners, usually 4–12px; login and mo
 - **Focus:** Pink border or underline; some fields add a subtle pink focus ring.
 - **Error / Disabled:** Errors use red text and pale red surfaces; disabled actions reduce opacity and use a not-allowed cursor.
 
+### Map markers
+- **Price pill:** a small white pill with the price, coloured by Status, clustered with a count when markers overlap.
+- **Card marker:** 148px wide, a 72px photo with the score badge and a body with price and facts; a small triangle points at the location.
+- **Marker popup:** opens on click and is the same for both styles (see CONTEXT.md).
+
 ### Navigation
 - **Style:** White horizontal tab bar with medium-weight DM Sans labels, quiet gray inactive text, and a pink underline for the active tab.
 - **Hover / Active:** Hover raises text contrast; active navigation uses ink text and a 2px pink bottom border.
 - **Mobile:** A fixed bottom bar (Home, Buy, Rent, Alerts) replaces the header workspace links; the tab row stays under the header and Search settings opens full screen.
 
 ### Property Listing
-The signature review unit combines a property photo, score badge, price, address, key specifications, source and status badges, and compact actions. The card expands into detailed review content while keeping selection and workflow state visible.
+The signature review unit combines a property photo, a score ring, price, address, key specifications, source and status badges, and compact actions. The card expands into detailed review content while keeping selection and workflow state visible.
+
+- **Score ring:** a 46px conic ring over the photo corner, filled to the score and coloured green, amber or red, with the number inside and a band word (Strong, Worth a look, Weak) beside it. Tapping it opens a "Why N" panel listing the top three factors that raised the score and the top two that lowered it.
+- **Empty states:** Home shows a first-run checklist (set filters, run a first search, turn on automatic search, connect Telegram) until those are done, and a single quiet line instead of the alerts banner when nothing is unread. Pipeline with no listings shows one sentence and a button to Listings.
 
 ## Do's and Don'ts
 
@@ -179,9 +194,13 @@ The signature review unit combines a property photo, score badge, price, address
 - **Do** preserve clear contrast between burgundy chrome text and the white header, and between pink actions and their surroundings.
 - **Do** use score colors consistently: green for positive, amber for caution, red for negative.
 - **Do** let property photography and listing facts carry the visual weight.
+- **Do** keep the score ring as the one coloured signature on a card.
+- **Do** show an empty state as one sentence plus the next action.
 
 ### Don't:
 - **Don't** replace the established DM Sans family with an unrelated display face without a deliberate system change.
 - **Don't** use the pink accent as a substitute for score or alert state colors.
 - **Don't** add heavy shadows to routine controls and content cards; depth is restrained in the current interface.
+- **Don't** set outer margins from literals; use `--page-pad` and `--space-1` to `--space-4`.
+- **Don't** give a page its own title style; Today, Pipeline and Manage share one.
 - **Don't** turn the dense buyer workspace into a generic marketing dashboard; preserve its practical command-desk character.
