@@ -9,6 +9,7 @@ from .scrapers.immoscoop_scraper import ImmoscoopScraper
 from .scrapers.zimmo_scraper import ZimmoScraper
 from .scrapers.realo_scraper import RealoScraper
 from .scrapers.immovlan_scraper import ImmovlanScraper
+from .antwerp import antwerp_postcodes
 from .base_scraper import BasePropertyScraper
 
 
@@ -48,6 +49,7 @@ class ScraperManager:
                       should_cancel=None, transaction_type="sale") -> List[Dict]:
         """Scrape a specific website with filters."""
         scraper = self.get_scraper(website)
+        postal_codes = antwerp_postcodes(postal_codes)
         scraper.allowed_postcodes = postal_codes
         
         print(f"\n🌐 Starting {website.title()} scraper...")

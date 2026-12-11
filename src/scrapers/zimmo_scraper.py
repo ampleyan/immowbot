@@ -4,6 +4,7 @@ Zimmo.be scraper - specialized scraper for Zimmo real estate platform.
 from typing import List, Dict, Optional
 from urllib.parse import urlencode
 from datetime import datetime
+import base64
 import time
 import json
 import re
@@ -13,6 +14,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
 from bs4 import BeautifulSoup
 
+from ..antwerp import is_antwerp_postcode
 from ..base_scraper import BasePropertyScraper
 from ..translator import PropertyTranslator
 
@@ -123,9 +125,33 @@ class ZimmoScraper(BasePropertyScraper):
         (ignored, or a 504), while the city page with `price_max` filters properly and also
         lists the neighbouring districts."""
         codes = [str(code).replace("BE-", "").strip() for code in (postal_codes or [])]
-        code = next((c for c in codes if c in {"2000", "2018", "2020", "2060", "2050", "2140"}), "2000")
+        code = next((c for c in codes if is_antwerp_postcode(c)), "2000")
         url = f"https://www.zimmo.be/nl/antwerpen-{code}/te-huur/"
         return f"{url}?{urlencode({'price_max': int(max_price)})}" if max_price else url
+
+    # Zimmo place ids for the districts of Antwerp.
+    ANTWERP_PLACE_IDS = (3270, 3271, 3272, 3267)
+    EPC_LABELS = {"A++": ["A_PLUS_PLUS"], "A+": ["A_PLUS"], "A": ["A", "A_MINUS"], "B": ["B_PLUS", "B", "B_MINUS"],
+                  "C": ["C_PLUS", "C", "C_MINUS"], "D": ["D"], "E": ["E"], "F": ["F"], "G": ["G"]}
+
+    def _build_sale_search_url(self, max_price=None, min_surface=None, epc_scores=None) -> str:
+        """Sale search for Antwerp; filters travel as base64 JSON in `search`. Listings with an
+        unknown price, surface or EPC stay in so nothing is lost to missing data."""
+        search = {
+            "status": {"in": ["FOR_SALE", "TAKE_OVER"]},
+            "category": {"in": ["HOUSE", "APARTMENT"]},
+            "placeId": {"in": list(self.ANTWERP_PLACE_IDS)},
+        }
+        if max_price:
+            search["price"] = {"range": {"max": int(max_price)}, "unknown": True}
+        if min_surface:
+            search["floorspaceSurface"] = {"range": {"min": int(min_surface)}, "unknown": True}
+        labels = [label for score in (epc_scores or [])
+                  for label in self.EPC_LABELS.get(str(score).replace("BE-", "").strip().upper(), [])]
+        if labels:
+            search["energyLabel"] = {"in": labels, "unknown": True}
+        encoded = base64.b64encode(json.dumps({"filter": search}, separators=(",", ":")).encode()).decode()
+        return f"https://www.zimmo.be/nl/zoeken/?search={encoded}"
 
     def scrape_with_filters(self, min_price: Optional[int] = None, max_price: Optional[int] = None, min_surface: Optional[int] = None,
                           epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None, 
@@ -133,7 +159,7 @@ class ZimmoScraper(BasePropertyScraper):
                           should_cancel=None) -> List[Dict]:
         """Scrape Zimmo with filters."""
         # search_url = self._build_search_url(max_price, min_surface, epc_scores, postal_codes)
-        search_url = 'https://www.zimmo.be/nl/zoeken/?search=eyJmaWx0ZXIiOnsic3RhdHVzIjp7ImluIjpbIkZPUl9TQUxFIiwiVEFLRV9PVkVSIl19LCJwcmljZSI6eyJyYW5nZSI6eyJtYXgiOjM1MDAwMH0sInVua25vd24iOnRydWV9LCJmbG9vcnNwYWNlU3VyZmFjZSI6eyJyYW5nZSI6eyJtaW4iOjgwfSwidW5rbm93biI6dHJ1ZX0sImVuZXJneUxhYmVsIjp7ImluIjpbIkFfUExVU19QTFVTIiwiQV9QTFVTIiwiQSIsIkFfTUlOVVMiLCJCX1BMVVMiLCJCIiwiQl9NSU5VUyIsIkNfUExVUyIsIkMiLCJDX01JTlVTIl0sInVua25vd24iOnRydWV9LCJjYXRlZ29yeSI6eyJpbiI6WyJIT1VTRSIsIkFQQVJUTUVOVCJdfSwicGxhY2VJZCI6eyJpbiI6WzMyNzAsMzI3MSwzMjcyLDMyNjddfX19'
+        search_url = self._build_sale_search_url(max_price, min_surface, epc_scores)
         print(f"🌐 Scraping Zimmo with URL: {search_url}")
         
         return self.scrape_from_url(search_url, max_pages, on_listing, on_checked, should_cancel)

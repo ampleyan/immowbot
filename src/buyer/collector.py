@@ -1,5 +1,6 @@
 from src.buyer.property_store import PropertyStore
 from src.buyer.listing_filter import passes_hard_filters
+from src.antwerp import is_antwerp_postcode
 from src.buyer.search_config import RENT_SEARCH_NAME
 from urllib.parse import parse_qs, urlsplit
 from src.translator import ASSISTANT_RESPONSE_PATTERNS, PropertyTranslator
@@ -138,6 +139,8 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
                     if transaction == "rent" and not _is_rental_url(portal, raw.get("url") or ""):
                         continue
                     canonical = _to_canonical(raw, source=portal, transaction_type=transaction)
+                    if canonical.get("postcode") and not is_antwerp_postcode(canonical["postcode"]):
+                        continue
                     if transaction == "rent" and not passes_hard_filters(canonical, config):
                         continue
                     listing_key = (canonical["source"], canonical["source_listing_id"])
