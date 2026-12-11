@@ -1967,7 +1967,7 @@ html.theme-vlaams .home-search-choices a { background:#231f15; border-color:#726
 .settings-panels { flex:1; min-height:0; overflow:auto; padding:1rem; }
 .settings-panels .sidebar-section { margin:0 0 .75rem; padding:0; background:transparent; border:0; }
 .settings-panels label, .settings-panels .sidebar-subgroup-toggle { color:var(--chrome-ink); }
-.settings-panels input:not([type="checkbox"]):not([type="radio"]), .settings-panels select { width:100%; min-height:40px; color:#23141C; background:#fff; border:1px solid #D7BCCA; border-radius:var(--radius-sm); }
+.settings-panels input:not([type="checkbox"]):not([type="radio"]), .settings-panels select { width:100%; min-height:40px; padding:0.5rem 0.75rem; box-sizing:border-box; color:#23141C; background:#fff; border:1px solid #D7BCCA; border-radius:var(--radius-sm); }
 .settings-panels .checkbox-group label, .settings-panels .checkbox-inline { display:inline-flex; align-items:center; gap:.35rem; min-height:36px; margin-inline-end:.75rem; }
 .settings-panels .checkbox-group input, .settings-panels .checkbox-inline input { width:auto; min-height:0; }
 .settings-dialog-footer { padding:.75rem 1rem; border-top:1px solid var(--chrome-line); background:var(--chrome-bg); }
