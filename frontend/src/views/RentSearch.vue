@@ -6,6 +6,7 @@ import Listings from './Listings.vue'
 import Pipeline from './Pipeline.vue'
 import ScrapeProgress from '../components/ScrapeProgress.vue'
 import SearchSettingsDialog from '../components/SearchSettingsDialog.vue'
+import { EPC_GRADES, mergeScoreWeights, parsePostcodes, scoreWeightTotal as totalWeights } from '../searchConfig.js'
 
 const props = defineProps({ collectionState: { type: Object, required: true }, showPipeline: Boolean, username: { type: String, default: '' } })
 const emit = defineEmits(['progress'])
@@ -19,9 +20,9 @@ const sources = [
   ['realo', 'Realo'], ['immovlan', 'Immovlan'],
 ]
 const propertyTypes = [['apartment', 'Apartments (including studios)'], ['house', 'Houses'], ['studio', 'Studios']]
-const epcGrades = ['A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
+const epcGrades = EPC_GRADES
 const config = ref(null)
-const scoreWeightTotal = computed(() => Object.values(config.value?.score_weights || {}).reduce((sum, value) => sum + Number(value || 0), 0))
+const scoreWeightTotal = computed(() => totalWeights(config.value?.score_weights))
 const postcodes = ref('')
 const error = ref('')
 const notice = ref('')
@@ -63,7 +64,7 @@ async function load() {
     config.value = {
       property_types: ['house', 'apartment'], epc_labels: [], max_pages: 5,
       ...saved,
-      score_weights: { price: 33, surface_area: 28, bedrooms: 17, epc: 22, market_value: 0, commute: 0, affordability: 0, monthly_total: 0, ...(saved.score_weights || {}) },
+      score_weights: mergeScoreWeights(saved.score_weights),
     }
     postcodes.value = config.value.postcodes.join(', ')
     savedBudget.value = config.value.max_price
@@ -78,7 +79,7 @@ async function save(run) {
   notice.value = ''
   try {
     config.value = await api.updateConfig({
-      postcodes: postcodes.value.split(/[\s,]+/).filter(Boolean),
+      postcodes: parsePostcodes(postcodes.value),
       min_price: config.value.min_price,
       max_price: config.value.max_price,
       max_total_monthly_cost: config.value.max_total_monthly_cost,

@@ -2,6 +2,7 @@
 import { ref, onMounted, watch } from 'vue'
 import { api } from '../api.js'
 import SearchSettingsDialog from './SearchSettingsDialog.vue'
+import { DEFAULT_SCORE_WEIGHTS, EPC_GRADES, apiErrorMessage, mergeScoreWeights, parsePostcodes, scoreWeightTotal } from '../searchConfig.js'
 
 const { collectionState } = defineProps({
   collectionState: { type: Object, required: true },
@@ -24,7 +25,7 @@ const form = ref({
   min_construction_year: null,
   max_construction_year: null,
   scrape_mode: 'all',
-  score_weights: { price: 33, surface_area: 28, bedrooms: 17, epc: 22, market_value: 0, commute: 0, affordability: 0, monthly_total: 0 },
+  score_weights: { ...DEFAULT_SCORE_WEIGHTS },
   epc_labels: [],
   portals: [],
   property_types: [],
@@ -41,7 +42,7 @@ const form = ref({
   loan_to_value: 90,
 })
 
-const ALL_EPC = ['A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
+const ALL_EPC = EPC_GRADES
 const ALL_PORTALS = ['immoweb', 'zimmo', 'immoscoop', 'realo', 'immovlan']
 const ALL_PROPERTY_TYPES = ['house', 'apartment', 'duplex', 'penthouse', 'ground floor']
 
@@ -59,7 +60,7 @@ async function loadConfig() {
       min_construction_year: c.min_construction_year || null,
       max_construction_year: c.max_construction_year || null,
       scrape_mode: c.scrape_mode || 'all',
-      score_weights: { ...form.value.score_weights, ...(c.score_weights || {}) },
+      score_weights: mergeScoreWeights(c.score_weights),
       epc_labels: [...(c.epc_labels || [])],
       portals: [...(c.portals || [])],
       property_types: [...(c.property_types || [])],
@@ -86,7 +87,7 @@ async function saveConfig() {
   saveMsg.value = ''
   try {
     await api.updateConfig({
-      postcodes: form.value.postcodes.split(/[\s,]+/).filter(Boolean),
+      postcodes: parsePostcodes(form.value.postcodes),
       max_price: Number(form.value.max_price) || null,
       min_surface_area: Number(form.value.min_surface_area) || null,
       min_bedrooms: form.value.min_bedrooms === '' || form.value.min_bedrooms == null ? null : Number(form.value.min_bedrooms),
@@ -121,14 +122,7 @@ async function saveConfig() {
   }
 }
 
-function searchError(error, fallback) {
-  try {
-    const { detail } = JSON.parse(error.message)
-    return typeof detail === 'string' ? detail : fallback
-  } catch {
-    return fallback
-  }
-}
+const searchError = apiErrorMessage
 
 function report(text, isError = false) {
   saveMsg.value = text
@@ -259,7 +253,7 @@ defineExpose({ open: () => dialog.value.open(), close: () => dialog.value.close(
               <input v-model.number="form.score_weights[key]" type="number" min="0" max="100" step="5" />
             </label>
           </div>
-          <div class="score-weight-total">Total: {{ Object.values(form.score_weights).reduce((sum, value) => sum + Number(value || 0), 0) }}% (must equal 100%)</div>
+          <div class="score-weight-total">Total: {{ scoreWeightTotal(form.score_weights) }}% (must equal 100%)</div>
             <p class="settings-hint">Similar-listing value needs at least 3 comparable asking listings. Commute uses a rough distance estimate.</p>
         </div>
       </div>
