@@ -3,6 +3,7 @@ defineOptions({ name: 'PropertyListingsView' })
 import { ref, computed, reactive, provide, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { api } from '../api.js'
 import PropertyCard from '../components/PropertyCard.vue'
+import { setSavedLists } from '../savedLists.js'
 import PropertyModalPanel from '../components/PropertyModalPanel.vue'
 import ScrapeProgress from '../components/ScrapeProgress.vue'
 import SavePanel from '../components/SavePanel.vue'
@@ -95,7 +96,7 @@ async function loadListings({ background = false } = {}) {
 }
 async function loadLists() {
   if (props.rental) return
-  try { lists.value = await api.getLists() } catch {}
+  try { lists.value = await api.getLists(); setSavedLists(lists.value) } catch {}
 }
 async function loadAlerts() {
   if (props.rental) return

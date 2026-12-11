@@ -1,8 +1,9 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatListingAddress, formatListingDate, isNewToCheck, listingAge, potentialBenefits } from '../views/listingUtils.js'
 import { formatScorePoints, scoreBand, scoreCardClass, scoreColor, scoreComponentRows } from '../views/scorePresentation.js'
 import { api } from '../api.js'
+import { ensureShortlist, listIdsFor, listName, setMembership, SHORTLIST_NAME } from '../savedLists.js'
 
 const props = defineProps(['listing', 'isSaving', 'isChecked', 'showSelect', 'selected'])
 const emit = defineEmits(['toggle-select', 'toggle-detail', 'toggle-save', 'quick-status', 'reject', 'updated', 'contact'])
@@ -84,6 +85,56 @@ async function setRating(n) {
     saveError.value = "Couldn't save the rating. Try again."
   }
   ratingSaving.value = false
+}
+
+// Saving: one tap adds to the Shortlist; list membership shows as removable chips.
+const listIds = computed({
+  get: () => listIdsFor(props.listing),
+  set: ids => setMembership(props.listing, ids),
+})
+// A fresh server copy replaces any local guess.
+watch(() => props.listing._list_ids, ids => setMembership(props.listing, ids || []))
+const isSaved = computed(() => listIds.value.length > 0)
+const saveMessage = ref('')
+let saveMessageTimer = null
+function flashSaveMessage(text) {
+  saveMessage.value = text
+  clearTimeout(saveMessageTimer)
+  saveMessageTimer = setTimeout(() => { saveMessage.value = '' }, 4000)
+}
+async function quickSave() {
+  const key = [props.listing.source, String(props.listing.source_listing_id)]
+  saveError.value = ''
+  try {
+    const shortlist = await ensureShortlist()
+    if (!isSaved.value) {
+      listIds.value = [...listIds.value, shortlist.id]
+      await api.addToList(shortlist.id, ...key)
+      flashSaveMessage(`Saved to ${SHORTLIST_NAME}`)
+    } else if (listIds.value.length === 1 && listIds.value[0] === shortlist.id) {
+      listIds.value = []
+      await api.removeFromList(shortlist.id, ...key)
+      flashSaveMessage(`Removed from ${SHORTLIST_NAME}`)
+    } else {
+      emit('toggle-save')
+      return
+    }
+    emit('updated')
+  } catch {
+    listIds.value = [...(props.listing._list_ids || [])]
+    saveError.value = "Couldn't update your lists. Try again."
+  }
+}
+async function removeFromSavedList(id) {
+  const previous = listIds.value
+  listIds.value = listIds.value.filter(listId => listId !== id)
+  try {
+    await api.removeFromList(id, props.listing.source, String(props.listing.source_listing_id))
+    emit('updated')
+  } catch {
+    listIds.value = previous
+    saveError.value = "Couldn't update your lists. Try again."
+  }
 }
 
 const pendingAction = ref(null)
@@ -300,7 +351,7 @@ function followUpAlert(l) {
           <span v-if="hasParking(listing)" class="pill pill-neutral">🅿 parking</span>
           <span v-for="benefit in potentialBenefits(listing)" :key="benefit" class="pill pill-benefit">✦ {{ benefit }}</span>
           <span v-for="feature in outdoorFeatures(listing)" :key="feature" class="pill pill-outdoor">🌿 {{ feature }}</span>
-          <span v-if="listing._list_ids && listing._list_ids.length" class="pill pill-blue">saved</span>
+          <span v-for="id in listIds" :key="'list-' + id" class="pill pill-list" @click.stop>{{ listName(id) }}<button type="button" class="pill-list-remove" :aria-label="`Remove from ${listName(id)}`" @click.stop="removeFromSavedList(id)">×</button></span>
           <span v-if="listing._note" class="pill pill-green">note</span>
         </div>
       </div>
@@ -326,10 +377,10 @@ function followUpAlert(l) {
         <button v-if="!contactPhone(listing) && !contactEmail(listing)" class="card-action-btn btn-ghost" type="button" title="Add contact details" aria-label="Add contact details" @click.stop="emit('contact')">
           <svg class="card-action-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.25"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M18 8v6m-3-3h6"/></svg>
         </button>
-        <button v-if="listing.transaction_type !== 'rent'" :class="['card-action-btn', 'btn-ghost', { 'action-pending': pendingAction === 'save' }]" :aria-label="isSaving ? 'Close saved-list options' : 'Add to saved list'" :title="isSaving ? 'Close saved-list options' : 'Add to saved list'" @click.stop="triggerActionFeedback('save', () => emit('toggle-save'))">
-          <svg v-if="isSaving" class="card-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
-          <svg v-else class="card-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.25h11A1.75 1.75 0 0 1 19.25 6v14.5L12 16.25l-7.25 4.25V6A1.75 1.75 0 0 1 6.5 4.25Z"/><path d="M12 7.5v5m-2.5-2.5h5"/></svg>
+        <button v-if="listing.transaction_type !== 'rent'" :class="['card-action-btn', isSaved ? 'btn-saved' : 'btn-ghost', { 'action-pending': pendingAction === 'save' }]" type="button" :aria-pressed="isSaved" :aria-label="isSaved ? 'Saved. Remove from Shortlist or manage lists' : 'Save to Shortlist'" :title="isSaved ? 'Saved' : 'Save to Shortlist'" @click.stop="triggerActionFeedback('save', quickSave)">
+          <svg class="card-action-icon" viewBox="0 0 24 24" aria-hidden="true" :fill="isSaved ? 'currentColor' : 'none'"><path d="M6.5 4.25h11A1.75 1.75 0 0 1 19.25 6v14.5L12 16.25l-7.25 4.25V6A1.75 1.75 0 0 1 6.5 4.25Z"/></svg>
         </button>
+        <span v-if="saveMessage" class="card-save-message" role="status" @click.stop>{{ saveMessage }} · <button type="button" class="card-save-manage" @click.stop="emit('toggle-save')">{{ isSaving ? 'Close' : 'Add to list' }}</button></span>
         <button :class="['card-action-btn', listing._workflow?.status === 'Interested' ? 'btn-interested' : 'btn-ghost', { 'action-pending': pendingAction === 'interested' }]" type="button" aria-label="Mark as interested" :aria-pressed="listing._workflow?.status === 'Interested'" title="Interested" @click.stop="triggerActionFeedback('interested', () => emit('quick-status', 'Interested'))">♥</button>
         <button :class="['card-action-btn', note ? 'btn-yellow' : 'btn-ghost']" type="button" :aria-label="noteOpen ? 'Close property note' : 'Add property note'" :title="noteOpen ? 'Close note' : 'Add note'" @click.stop="toggleNote">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v9H9l-3 3v-3H2V2zm1 1v7h3v2l2-2h5V3H3z"/></svg>

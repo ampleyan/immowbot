@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, onMounted } from 'vue'
 import { api } from '../api.js'
+import { setSavedLists } from '../savedLists.js'
 import PropertyCard from '../components/PropertyCard.vue'
 import PropertyModalPanel from '../components/PropertyModalPanel.vue'
 import SavePanel from '../components/SavePanel.vue'
@@ -27,7 +28,7 @@ async function load() {
   loading.value = true
   loadError.value = ''
   const [savedLists, savedSmartLists] = await Promise.allSettled([api.getLists(), api.getSmartLists()])
-  if (savedLists.status === 'fulfilled') lists.value = savedLists.value
+  if (savedLists.status === 'fulfilled') { lists.value = savedLists.value; setSavedLists(savedLists.value) }
   else lists.value = []
   if (savedSmartLists.status === 'fulfilled') smartLists.value = savedSmartLists.value
   else smartLists.value = []
@@ -151,32 +152,7 @@ async function deleteList(listId) {
         {{ allExpanded ? 'Collapse all' : 'Expand all' }}
       </button>
     </header>
-    <div v-if="smartLists.length" class="smart-lists-section">
-      <h3>Smart lists</h3>
-      <div v-for="lst in smartLists" :key="lst.id" class="list-item smart-list-item">
-        <ListSectionHeader :name="lst.name" :count="lst.item_count" :open="expanded.has('smart-' + lst.id)" :controls-id="'smart-list-' + lst.id" @toggle="toggleSmart(lst.id)" />
-        <div v-if="expanded.has('smart-' + lst.id)" :id="'smart-list-' + lst.id" class="list-body">
-          <div v-if="!listItems['smart-' + lst.id]" style="padding:0.75rem 1rem;font-size:0.8rem;color:#98A2B3">Loading…</div>
-          <div v-else-if="!listItems['smart-' + lst.id].length" class="empty" style="padding:0.75rem 0">No matching properties.</div>
-          <div v-else class="grouped-cards cards-grid">
-            <template v-for="item in listItems['smart-' + lst.id]" :key="item.source + ':' + item.source_listing_id">
-              <PropertyCard
-                :listing="item"
-                :isSaving="savingUrl === item.url"
-                :showSelect="false"
-                @toggle-detail="toggleDetail(item.url)"
-                @toggle-save="toggleSave(item.url)"
-                @quick-status="quickStatus(item, $event)"
-                @reject="handleReject(item, $event)"
-                @updated="onPanelUpdated"
-              />
-              <SavePanel v-if="savingUrl === item.url" :listing="item" :allLists="lists" @updated="onPanelUpdated" />
-              <PropertyModalPanel v-if="selectedUrl === item.url" :listing="item" :inline="true" @updated="onPanelUpdated" @close="selectedUrl = null" />
-            </template>
-          </div>
-        </div>
-      </div>
-    </div>
+    <h2 class="lists-section-title">My lists</h2>
     <div class="create-list-row">
       <label class="visually-hidden" for="new-list-name">New list name</label>
       <input id="new-list-name" v-model="newName" type="text" placeholder="New custom list name…" @keyup.enter="createList" />
@@ -212,6 +188,33 @@ async function deleteList(listId) {
 
         <div class="list-footer">
           <button class="btn btn-ghost btn-sm" style="color:#C01048" @click="deleteList(lst.id)">Delete list</button>
+        </div>
+      </div>
+    </div>
+    <div v-if="smartLists.length" class="smart-lists-section">
+      <h2 class="lists-section-title">Suggestions</h2>
+      <p class="lists-section-note">Lists the app keeps up to date from your scores, ratings and filters.</p>
+      <div v-for="lst in smartLists" :key="lst.id" class="list-item smart-list-item">
+        <ListSectionHeader :name="lst.name" :count="lst.item_count" :open="expanded.has('smart-' + lst.id)" :controls-id="'smart-list-' + lst.id" @toggle="toggleSmart(lst.id)" />
+        <div v-if="expanded.has('smart-' + lst.id)" :id="'smart-list-' + lst.id" class="list-body">
+          <div v-if="!listItems['smart-' + lst.id]" style="padding:0.75rem 1rem;font-size:0.8rem;color:#98A2B3">Loading…</div>
+          <div v-else-if="!listItems['smart-' + lst.id].length" class="empty" style="padding:0.75rem 0">No matching properties.</div>
+          <div v-else class="grouped-cards cards-grid">
+            <template v-for="item in listItems['smart-' + lst.id]" :key="item.source + ':' + item.source_listing_id">
+              <PropertyCard
+                :listing="item"
+                :isSaving="savingUrl === item.url"
+                :showSelect="false"
+                @toggle-detail="toggleDetail(item.url)"
+                @toggle-save="toggleSave(item.url)"
+                @quick-status="quickStatus(item, $event)"
+                @reject="handleReject(item, $event)"
+                @updated="onPanelUpdated"
+              />
+              <SavePanel v-if="savingUrl === item.url" :listing="item" :allLists="lists" @updated="onPanelUpdated" />
+              <PropertyModalPanel v-if="selectedUrl === item.url" :listing="item" :inline="true" @updated="onPanelUpdated" @close="selectedUrl = null" />
+            </template>
+          </div>
         </div>
       </div>
     </div>

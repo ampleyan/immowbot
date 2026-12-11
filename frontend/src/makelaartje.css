@@ -340,3 +340,26 @@ html.theme-vlaams .card-address, html.theme-vlaams .card-price { color: var(--in
 /* The scroll container spans the full width so the wheel works over the side margins;
    the content column is centred with padding instead of a max-width box. */
 .tab-content { max-width: none; width: 100%; margin: 0; padding-inline: var(--page-pad); }
+
+/* ── Saving to lists ── */
+.card-action-btn.btn-saved { color: var(--primary); background: var(--secondary-container); }
+.pill-list { display: inline-flex; align-items: center; gap: .15rem; background: var(--secondary-container); color: var(--primary); padding-inline-end: .2rem; }
+.pill-list-remove { appearance: none; border: 0; background: none; color: inherit; font: inherit; line-height: 1; padding: 0 .3rem; min-height: 24px; cursor: pointer; border-radius: 999px; }
+.pill-list-remove:hover { background: rgba(80, 4, 36, .1); }
+.card-save-message { display: inline-flex; align-items: center; gap: .25rem; font-size: .75rem; color: var(--text-1b); white-space: nowrap; }
+.card-save-manage { appearance: none; border: 0; background: none; padding: 0; color: var(--primary); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.save-panel { display: grid; gap: var(--space-1); margin: calc(-1 * var(--space-1)) 0 var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.save-panel-lists { border: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.save-panel-lists legend { font-family: var(--font-display); font-weight: 600; font-size: 1rem; margin-bottom: .35rem; }
+.save-panel-option { display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; padding: .2rem .7rem; border: 1px solid var(--line); border-radius: 999px; font-size: .85rem; cursor: pointer; }
+.save-panel-option:has(input:checked) { background: var(--secondary-container); border-color: var(--primary); color: var(--primary); }
+.save-panel-option small { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.save-panel-row { display: flex; gap: var(--space-1); }
+.save-panel-row input { flex: 1; min-height: 40px; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 0 .75rem; font: inherit; background: var(--canvas); }
+.save-panel-note-label { font-size: .8rem; font-weight: 600; color: var(--text-1b); }
+.save-panel textarea { border: 1px solid var(--line); border-radius: var(--radius-md); padding: .5rem .75rem; font: inherit; background: var(--canvas); }
+.save-panel > .btn { justify-self: start; }
+.save-panel-empty { font-size: .85rem; color: var(--text-2); }
+.lists-section-title { font-family: var(--font-display); font-size: 1.5rem; font-weight: 600; margin: var(--space-3) 0 var(--space-1); }
+.lists-section-note { margin: -.25rem 0 var(--space-2); font-size: .85rem; color: var(--text-1b); }
+@media (pointer: coarse) { .pill-list-remove { min-width: 32px; min-height: 32px; } }
