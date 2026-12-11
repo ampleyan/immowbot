@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, inject, onMounted, watch, nextTick } from 'vue'
 import { api } from '../api.js'
-import { formatListingAddress, formatListingDate, listingAge, listingImages } from '../views/listingUtils.js'
+import { formatListingAddress, formatListingDate, listingAge, listingImages, longOnMarket } from '../views/listingUtils.js'
 import MapView from './MapView.vue'
 import PhotoCarousel from './PhotoCarousel.vue'
 import { formatScorePoints, scoreBand, scoreComponentRows } from '../views/scorePresentation.js'
@@ -360,6 +360,7 @@ const details = computed(() => {
 })
 
 const listingDays = computed(() => listingAge(props.listing))
+const longListing = computed(() => longOnMarket(props.listing))
 
 watch(() => props.listing?.url, () => { descriptionExpanded.value = false })
 
@@ -414,11 +415,15 @@ function interactionDate(value) {
           <div class="detail-metric-label">EPC</div>
           <div class="detail-metric-value" :style="{ color: EPC_COLORS[listing.epc_score] }">{{ listing.epc_score || '?' }}</div>
         </div>
-        <div v-if="listingDays" class="detail-metric">
+        <div v-if="listingDays" :class="['detail-metric', { 'is-long-market': longListing }]">
           <div class="detail-metric-label">{{ listingDays.label }}</div>
           <div class="detail-metric-value">{{ listingDays.days }} {{ listingDays.days === 1 ? 'day' : 'days' }}</div>
         </div>
       </div>
+      <p v-if="longListing" class="long-market-note" role="note">
+        <strong>Long on the market.</strong>
+        {{ longListing.listed ? 'Listed' : 'We first saw it' }} {{ longListing.days }} days ago. Ask the agent why it hasn't sold; there may be room to negotiate.
+      </p>
 
       <div v-if="listing.transaction_type === 'rent' && listing.price" class="rental-monthly-total">
         <template v-if="listing.monthly_charges !== null && listing.monthly_charges !== undefined && listing.monthly_charges !== '' && Number.isFinite(Number(listing.monthly_charges))">

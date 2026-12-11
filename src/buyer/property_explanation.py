@@ -23,6 +23,9 @@ def explain_property(listing, score, exclusions, purchase, commute=None, factors
             strengths.append(label)
         elif ratio < 0.45:
             weaknesses.append(label)
+    age = listing.get("_market_age") or {}
+    if age.get("long"):
+        weaknesses.append("long time on the market")
     summary = f"Current score: {round(score or 0)}/100."
     if strengths:
         summary += " Strong match on " + ", ".join(strengths[:3]) + "."
@@ -31,6 +34,12 @@ def explain_property(listing, score, exclusions, purchase, commute=None, factors
     if listing.get("transaction_type") != "rent" and purchase and purchase.get("available"):
         shortfall = purchase.get("cash_surplus", 0) < 0
         summary += " Purchase estimate shows a cash " + ("shortfall." if shortfall else "surplus.")
+    if age.get("long"):
+        since = "listed" if age.get("basis") == "listed" else "tracked by us"
+        summary += (
+            f" On the market for {age['days']} days ({since}), which is long:"
+            " ask the agent why, and there may be room to negotiate."
+        )
     comparison = listing.get("_market_comparison") or {}
     if comparison.get("available"):
         direction = "below" if comparison["difference_percent"] < 0 else "above"

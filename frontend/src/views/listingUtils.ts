@@ -20,6 +20,7 @@ type Listing = {
   images?: unknown[]
   all_property_details?: Record<string, unknown>
   _workflow?: { status?: string; next_follow_up_date?: string | null }
+  _market_age?: { days: number; basis: 'listed' | 'tracked'; long: boolean } | null
 }
 
 const GROTE_MARKT = { lat: 51.2213, lon: 4.3997 }
@@ -184,6 +185,17 @@ export function listingAge(listing: Listing, now = Date.now()): { label: string;
     return { label, days: Math.floor((now - timestamp) / 86_400_000) }
   }
   return null
+}
+
+// Same threshold as the backend (src/buyer/market_age.py).
+export const LONG_ON_MARKET_DAYS = 90
+
+/** Long on the market: worth asking why, and often room to negotiate. A flag, not a score change. */
+export function longOnMarket(listing: Listing, now = Date.now()): { days: number; listed: boolean } | null {
+  const fromServer = listing._market_age
+  if (fromServer) return fromServer.long ? { days: fromServer.days, listed: fromServer.basis === 'listed' } : null
+  const age = listingAge(listing, now)
+  return age && age.days >= LONG_ON_MARKET_DAYS ? { days: age.days, listed: age.label === 'On market' } : null
 }
 
 export function matchesTriage(listing: Listing, filter: string, changedKeys: Set<string>, now = Date.now()): boolean {

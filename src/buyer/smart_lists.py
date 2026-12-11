@@ -1,11 +1,14 @@
 from datetime import datetime, timedelta, timezone
 
+from src.buyer.market_age import market_age
+
 
 BUILTIN_SMART_LISTS = (
     ("Contact now", {"score_min": 75, "affordability": "affordable"}),
     ("Affordable", {"affordability": "affordable"}),
     ("Cash shortfall", {"affordability": "shortfall"}),
     ("New this week", {"first_seen_days": 7}),
+    ("Long on market", {"min_days_on_market": 90}),
     ("Terrace or garden", {"outdoor_features": ["terrace", "garden"]}),
     ("Needs review", {"needs_review": True}),
     ("By postcode", {"group_by": "postcode"}),
@@ -27,6 +30,8 @@ def explain_rule_match(listing, rule, score=None, purchase=None, rating=None):
         reasons.append("purchase estimate shows a cash shortfall")
     if rule.get("first_seen_days") is not None:
         reasons.append(f"added within the last {rule['first_seen_days']} days")
+    if rule.get("min_days_on_market") is not None:
+        reasons.append(f"on the market for {rule['min_days_on_market']}+ days")
     if rule.get("outdoor_features"):
         features = [feature for feature in rule["outdoor_features"] if listing.get("outdoor_" + feature) or (feature == "terrace" and listing.get("outdoor_surface"))]
         reasons.append("has " + " or ".join(features))
@@ -73,6 +78,10 @@ def matches_rule(listing, rule, score=None, purchase=None, now=None, rating=None
             if reference - seen > timedelta(days=float(rule["first_seen_days"])):
                 return False
         except (TypeError, ValueError):
+            return False
+    if rule.get("min_days_on_market") is not None:
+        age = market_age(listing, now)
+        if not age or age["days"] < float(rule["min_days_on_market"]):
             return False
     if rule.get("postcodes") and str(listing.get("postcode", "")) not in {str(v) for v in rule["postcodes"]}:
         return False

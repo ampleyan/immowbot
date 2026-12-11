@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { formatListingAddress, formatListingDate, isNewToCheck, listingAge, listingImages, potentialBenefits } from '../views/listingUtils.js'
+import { formatListingAddress, formatListingDate, isNewToCheck, listingAge, listingImages, longOnMarket, potentialBenefits } from '../views/listingUtils.js'
 import PhotoCarousel from './PhotoCarousel.vue'
 import { formatScorePoints, scoreBand, scoreCardClass, scoreColor, scoreComponentRows } from '../views/scorePresentation.js'
 import { api } from '../api.js'
@@ -298,7 +298,7 @@ function followUpAlert(l) {
           <span v-if="listing.source_listing_id" class="card-meta-extra">ID: {{ listing.source_listing_id }}</span>
           <span v-if="formatListingDate(listing.source_created_at)" class="card-scraped-at card-meta-extra">Ad {{ formatListingDate(listing.source_created_at) }}</span>
           <span v-if="formatListingDate(listing._first_seen_at)" class="card-scraped-at card-meta-extra">Scraped {{ formatListingDate(listing._first_seen_at) }}</span>
-          <span v-if="listingAge(listing)" class="card-scraped-at">{{ listingAge(listing).label }} {{ listingAge(listing).days }} {{ listingAge(listing).days === 1 ? 'day' : 'days' }}</span>
+          <span v-if="listingAge(listing) && !longOnMarket(listing)" class="card-scraped-at">{{ listingAge(listing).label }} {{ listingAge(listing).days }} {{ listingAge(listing).days === 1 ? 'day' : 'days' }}</span>
           <span v-if="fmtUpdatedAt(listing._last_updated_at)" class="card-scraped-at">{{ fmtUpdatedAt(listing._last_updated_at) }}</span>
         </div>
         <button class="card-details-toggle" type="button" :aria-expanded="metaOpen" :aria-label="`${metaOpen ? 'Hide' : 'Show'} listing ID and scrape dates for ${formatListingAddress(listing)}`" @click.stop="metaOpen = !metaOpen">Details <span aria-hidden="true">{{ metaOpen ? '⌃' : '⌄' }}</span></button>
@@ -321,6 +321,7 @@ function followUpAlert(l) {
           <span v-if="listing._exclusions?.length" class="pill pill-red">excluded</span>
           <span v-if="listing.under_option" class="pill pill-under-option">UNDER OPTION</span>
           <span v-if="listing._price_reduced" class="pill pill-green">↓ price reduced</span>
+          <span v-if="longOnMarket(listing)" class="pill pill-long-market" :title="`${longOnMarket(listing).listed ? 'Listed' : 'Tracked'} ${longOnMarket(listing).days} days ago. Ask why; there may be room to negotiate.`">⏳ {{ longOnMarket(listing).days }} days on market</span>
           <span v-if="listing.has_tenant" class="pill pill-yellow">tenant in place</span>
           <span v-if="listing.monthly_charges" class="pill pill-neutral">€{{ Math.round(listing.monthly_charges) }}/mo charges</span>
           <span v-if="hasParking(listing)" class="pill pill-neutral">🅿 parking</span>

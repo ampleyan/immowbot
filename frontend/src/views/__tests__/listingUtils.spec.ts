@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatListingAddress, getFollowUps, hasInsufficientPictures, listingImages, isNewListing, isNewToCheck, isPendingReview, matchesTriage, potentialBenefits, sortListings } from '../listingUtils.js'
+import { formatListingAddress, getFollowUps, hasInsufficientPictures, listingImages, longOnMarket, isNewListing, isNewToCheck, isPendingReview, matchesTriage, potentialBenefits, sortListings } from '../listingUtils.js'
 
 const listings = [
   { url: 'low', price: 200000, surface_area: 80, bedrooms: 2, _score: 55 },
@@ -151,5 +151,16 @@ describe('listingImages', () => {
       'https://example.test/4.jpg',
       'https://example.test/5.jpg',
     ])
+  })
+})
+
+describe('longOnMarket', () => {
+  const now = Date.parse('2026-12-11T00:00:00Z')
+  it('flags listings on the market for 90+ days, preferring the server verdict', () => {
+    expect(longOnMarket({ source_created_at: '2026-08-01T00:00:00Z' }, now)).toEqual({ days: 132, listed: true })
+    expect(longOnMarket({ _first_seen_at: '2026-09-01T00:00:00Z' }, now)).toEqual({ days: 101, listed: false })
+    expect(longOnMarket({ source_created_at: '2026-11-20T00:00:00Z' }, now)).toBeNull()
+    expect(longOnMarket({ source_created_at: '2026-08-01T00:00:00Z', _market_age: { days: 40, basis: 'listed', long: false } }, now)).toBeNull()
+    expect(longOnMarket({ _market_age: { days: 120, basis: 'tracked', long: true } }, now)).toEqual({ days: 120, listed: false })
   })
 })

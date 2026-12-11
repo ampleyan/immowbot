@@ -3,6 +3,7 @@ from statistics import median
 
 from src.buyer.commute import commute_estimate
 from src.buyer.duplicate_detection import duplicate_groups
+from src.buyer.market_age import market_age
 from src.buyer.property_explanation import explain_property
 from src.buyer.property_scoring import calculate_home_score
 from src.buyer.purchase_calculator import calculate_purchase_estimate
@@ -124,6 +125,7 @@ def score_listing_context(listings, config, transaction_type="sale", market_pool
         listing["_purchase_estimate"] = calculate_purchase_estimate(listing, config) if transaction_type == "sale" else {}
         listing["_commute"] = commute_estimate(listing, config.get("commute_destinations", []))
         listing["_data_completeness"] = _data_completeness(listing)
+        listing["_market_age"] = market_age(listing)
         scored = calculate_home_score(listing, config)
         listing.update({
             "_score": scored["score"],

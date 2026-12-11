@@ -16,7 +16,7 @@ class SmartListRuleTest(unittest.TestCase):
         self.assertEqual(
             {name for name, _ in BUILTIN_SMART_LISTS},
             {
-                "Contact now", "Affordable", "Cash shortfall", "New this week",
+                "Contact now", "Affordable", "Cash shortfall", "New this week", "Long on market",
                 "Terrace or garden", "Needs review", "By postcode", "By portal",
                 "★★★★★ Rated 5 stars", "★★★★ Rated 4 stars",
             },
