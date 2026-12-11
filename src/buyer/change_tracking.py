@@ -1,13 +1,11 @@
+from src.image_urls import image_urls
+
 PHOTO_KEYS = ("images", "image_url_1", "image_url_2")
 TRACKED_FIELDS = ("price", "epc_score", "surface_area", "bedrooms", "construction_year", "outdoor_terrace", "outdoor_garden", "description", "under_option")
 
 
 def _photos(payload):
-    values = []
-    if isinstance(payload.get("images"), list):
-        values.extend(payload["images"])
-    values.extend(payload.get(key) for key in ("image_url_1", "image_url_2"))
-    return {str(value) for value in values if value}
+    return set(image_urls(payload))
 
 
 def diff_versions(old, new):

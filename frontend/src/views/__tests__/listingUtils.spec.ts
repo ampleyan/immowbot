@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatListingAddress, getFollowUps, hasInsufficientPictures, isNewListing, isNewToCheck, isPendingReview, matchesTriage, potentialBenefits, sortListings } from '../listingUtils.js'
+import { formatListingAddress, getFollowUps, hasInsufficientPictures, listingImages, isNewListing, isNewToCheck, isPendingReview, matchesTriage, potentialBenefits, sortListings } from '../listingUtils.js'
 
 const listings = [
   { url: 'low', price: 200000, surface_area: 80, bedrooms: 2, _score: 55 },
@@ -128,5 +128,28 @@ describe('matchesTriage', () => {
     expect(matchesTriage(listing, 'changed', new Set(['immoweb:1']), now)).toBe(true)
     expect(matchesTriage(listing, 'follow-up', new Set(), now)).toBe(true)
     expect(matchesTriage(listing, 'changed', new Set(), now)).toBe(false)
+  })
+})
+
+describe('listingImages', () => {
+  it('collects every scraped photo once, including object-style photos and numbered details', () => {
+    const images = listingImages({
+      image_url_1: 'https://example.test/1.jpg',
+      images: [
+        'https://example.test/1.jpg',
+        { url: 'https://example.test/2.jpg' },
+        { sizes: { '1024': 'https://example.test/3.jpg' } },
+        'not-a-url',
+        null,
+      ],
+      all_property_details: { 'Image 10 URL': 'https://example.test/5.jpg', 'Image 4 URL': 'https://example.test/4.jpg' },
+    })
+    expect(images).toEqual([
+      'https://example.test/1.jpg',
+      'https://example.test/2.jpg',
+      'https://example.test/3.jpg',
+      'https://example.test/4.jpg',
+      'https://example.test/5.jpg',
+    ])
   })
 })

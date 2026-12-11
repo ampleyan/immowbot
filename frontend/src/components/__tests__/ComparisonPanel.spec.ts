@@ -27,22 +27,22 @@ describe('ComparisonPanel', () => {
     const wrapper = mount(ComparisonPanel, {
       props: {
         listings: [
-          { url: 'listing-1', postcode: '2018', source: 'Portal', image_url_1: 'one-a.jpg', image_url_2: 'one-b.jpg' },
-          { url: 'listing-2', postcode: '2000', source: 'Portal', images: ['two-a.jpg', 'two-b.jpg'] },
+          { url: 'listing-1', postcode: '2018', source: 'Portal', image_url_1: 'https://example.test/one-a.jpg', image_url_2: 'https://example.test/one-b.jpg' },
+          { url: 'listing-2', postcode: '2000', source: 'Portal', images: ['https://example.test/two-a.jpg', 'https://example.test/two-b.jpg'] },
         ],
       },
     })
 
     expect(wrapper.get('[role="dialog"]').attributes('aria-modal')).toBe('true')
     expect(wrapper.findAll('.comparison-carousel')).toHaveLength(2)
-    expect(wrapper.find('img[src="one-a.jpg"]').exists()).toBe(true)
-    expect(wrapper.find('img[src="two-a.jpg"]').exists()).toBe(true)
+    expect(wrapper.find('img[src="https://example.test/one-a.jpg"]').exists()).toBe(true)
+    expect(wrapper.find('img[src="https://example.test/two-a.jpg"]').exists()).toBe(true)
     expect(wrapper.get('a.comparison-portal-link').attributes('href')).toBe('listing-1')
 
     const carousels = wrapper.findAll('.comparison-carousel')
     await carousels[0]!.get('button[aria-label="Next image"]').trigger('click')
 
-    expect(wrapper.find('img[src="one-b.jpg"]').exists()).toBe(true)
+    expect(wrapper.find('img[src="https://example.test/one-b.jpg"]').exists()).toBe(true)
   })
 
   it('emits close from the modal close button', async () => {

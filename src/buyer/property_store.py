@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from src.buyer.search_config import normalize_search_config
+from src.image_urls import image_urls
 
 REQUIRED_LISTING_FIELDS = (
     "source", "source_listing_id", "url", "transaction_type", "price", "postcode",
@@ -311,15 +312,11 @@ class PropertyStore:
             }
             if retained_enrichment:
                 listing = {**listing, **retained_enrichment}
-            images = []
-            for payload in (previous_payload, listing):
-                values = list(payload.get("images") or [])
-                values.extend(payload.get(key) for key in ("image_url_1", "image_url_2"))
-                for image in values:
-                    if image not in (None, "") and image not in images:
-                        images.append(image)
-            if images:
-                listing = {**listing, "images": images, "image_url_1": images[0], "image_url_2": images[1] if len(images) > 1 else None}
+        # Keep every photo seen so far, as plain URLs, earlier scrapes first.
+        images = image_urls(previous["payload_json"]) if previous else []
+        images += [url for url in image_urls(listing) if url not in images]
+        if images:
+            listing = {**listing, "images": images, "image_url_1": images[0], "image_url_2": images[1] if len(images) > 1 else None}
         observed_at = datetime.now(timezone.utc)
         content_hash = _normalized_listing_fingerprint(listing)
         with self.connection.transaction():

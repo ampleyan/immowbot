@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { formatListingAddress, formatListingDate, isNewToCheck, listingAge, potentialBenefits } from '../views/listingUtils.js'
+import { formatListingAddress, formatListingDate, isNewToCheck, listingAge, listingImages, potentialBenefits } from '../views/listingUtils.js'
+import PhotoCarousel from './PhotoCarousel.vue'
 import { formatScorePoints, scoreBand, scoreCardClass, scoreColor, scoreComponentRows } from '../views/scorePresentation.js'
 import { api } from '../api.js'
 import { ensureShortlist, listIdsFor, listName, setMembership, SHORTLIST_NAME } from '../savedLists.js'
@@ -27,21 +28,8 @@ function emailHref(value) {
   return encodeURIComponent(value.trim()).replace(/%40/gi, '@')
 }
 
-function cardImages(listing) {
-  const d = listing.all_property_details || {}
-  const seen = new Set()
-  return [
-    listing.image_url_1, listing.image_url_2,
-    d['Image 1 URL'], d['Image 2 URL'], d['Image 3 URL'],
-    ...(Array.isArray(listing.images) ? listing.images : []),
-  ].filter(u => typeof u === 'string' && u.startsWith('http') && !seen.has(u) && seen.add(u))
-}
-
-function stepImg(dir, e) {
-  e.stopPropagation()
-  const imgs = cardImages(props.listing)
-  currentImgIdx.value = (currentImgIdx.value + dir + imgs.length) % imgs.length
-}
+const photos = computed(() => listingImages(props.listing))
+watch(() => props.listing.url, () => { currentImgIdx.value = 0 })
 
 const noteOpen = ref(false)
 const note = ref(props.listing._note || '')
@@ -171,16 +159,6 @@ function epcClass(score) {
   return ['A++', 'A+', 'A', 'B'].includes(score) ? 'epc-green' : score === 'C' ? 'epc-yellow' : 'epc-red'
 }
 
-function getImage(listing) {
-  const d = listing.all_property_details || {}
-  const candidates = [
-    listing.image_url_1, listing.image_url_2,
-    d['Image 1 URL'], d['Image 2 URL'],
-    ...(Array.isArray(listing.images) ? listing.images : []),
-  ]
-  return candidates.find(u => typeof u === 'string' && u.startsWith('http')) || null
-}
-
 function scoreClass(score) {
   return `pill ${scoreCardClass(score)}`
 }
@@ -286,16 +264,13 @@ function followUpAlert(l) {
       </div>
 
       <div class="card-img" @click.stop @keydown.stop>
-        <template v-if="cardImages(listing).length">
-          <img :src="cardImages(listing)[currentImgIdx]" :alt="listing.source" loading="lazy" />
-          <template v-if="cardImages(listing).length > 1">
-            <button class="card-carousel-btn card-carousel-prev" type="button" aria-label="Previous property photo" @click="stepImg(-1, $event)">‹</button>
-            <button class="card-carousel-btn card-carousel-next" type="button" aria-label="Next property photo" @click="stepImg(1, $event)">›</button>
-            <div class="card-carousel-dots">
-              <i v-for="(_, i) in cardImages(listing)" :key="i" :class="['card-carousel-dot', { active: i === currentImgIdx }]"></i>
-            </div>
-          </template>
-        </template>
+        <PhotoCarousel
+          v-if="photos.length"
+          v-model="currentImgIdx"
+          :images="photos"
+          :alt="formatListingAddress(listing) || 'Property'"
+          variant="card"
+        />
         <div v-else class="card-img-placeholder">🏠</div>
         <button
           type="button"

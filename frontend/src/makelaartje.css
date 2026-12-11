@@ -363,3 +363,38 @@ html.theme-vlaams .card-address, html.theme-vlaams .card-price { color: var(--in
 .lists-section-title { font-family: var(--font-display); font-size: 1.5rem; font-weight: 600; margin: var(--space-3) 0 var(--space-1); }
 .lists-section-note { margin: -.25rem 0 var(--space-2); font-size: .85rem; color: var(--text-1b); }
 @media (pointer: coarse) { .pill-list-remove { min-width: 32px; min-height: 32px; } }
+
+/* ── Photo carousel (cards, detail, full-screen viewer) ── */
+.photo-carousel { position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; background: var(--surface-low); outline: none; }
+.photo-carousel:focus-visible { box-shadow: inset 0 0 0 3px var(--primary); }
+.photo-carousel-img { display: block; width: 100%; height: 100%; object-fit: cover; margin: 0; -webkit-user-drag: none; animation: photo-in 160ms ease-out; }
+.photo-carousel.is-openable .photo-carousel-img { cursor: zoom-in; }
+@keyframes photo-in { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .photo-carousel-img { animation: none; } }
+.photo-carousel-btn { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: rgb(255 255 255 / .92); color: var(--primary); box-shadow: 0 1px 4px rgb(40 0 16 / .25); cursor: pointer; opacity: 0; transition: opacity .15s, background-color .15s; }
+.photo-carousel-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.photo-carousel-btn:hover { background: #fff; }
+.photo-carousel-prev { left: 8px; }
+.photo-carousel-next { right: 8px; }
+.photo-carousel:hover .photo-carousel-btn, .photo-carousel:focus-within .photo-carousel-btn { opacity: 1; }
+.photo-carousel-count { position: absolute; right: 8px; bottom: 8px; z-index: 2; padding: 2px 8px; border-radius: 999px; background: rgb(30 0 12 / .72); color: #fff; font: 600 .72rem/1.5 var(--font-body); font-variant-numeric: tabular-nums; pointer-events: none; }
+@media (pointer: coarse) { .photo-carousel-btn { opacity: 1; width: 36px; height: 36px; } }
+/* Card: the score ring sits top-right and the band label bottom-left. */
+.card-img .photo-carousel { position: absolute; inset: 0; border-radius: inherit; }
+.photo-carousel-card .photo-carousel-btn { width: 28px; height: 28px; }
+@media (pointer: coarse) { .photo-carousel-card .photo-carousel-btn { width: 32px; height: 32px; } }
+/* Detail drawer */
+.detail-gallery .photo-carousel-detail { height: clamp(220px, 42vh, 380px); border-radius: var(--radius-md, 10px); margin-bottom: .5rem; cursor: default; }
+.detail-gallery .gallery-thumbs { scroll-snap-type: x proximity; padding-bottom: 2px; }
+.detail-gallery .gallery-thumb { scroll-snap-align: start; border-radius: 6px; }
+.detail-gallery .gallery-thumb.active { border-color: var(--primary); }
+/* Full-screen viewer */
+.image-modal .photo-carousel-viewer { width: min(1200px, 96vw); height: min(86vh, 900px); background: transparent; }
+.image-modal .photo-carousel-viewer .photo-carousel-img { object-fit: contain; cursor: default; }
+.image-modal .photo-carousel-viewer .photo-carousel-btn { opacity: 1; width: 44px; height: 44px; }
+.image-modal .photo-carousel-viewer .photo-carousel-count { right: 50%; transform: translateX(50%); bottom: 4px; font-size: .85rem; }
+.image-modal-close { z-index: 3; }
+.card-img .card-score-overlay, .card-img .card-score-band { z-index: 3; }
+.card-img .photo-carousel .photo-carousel-img { width: 100%; height: 100%; }
+.image-modal { background: rgb(20 4 10 / .94); }
+.image-modal .photo-carousel-viewer:focus-visible { box-shadow: none; }

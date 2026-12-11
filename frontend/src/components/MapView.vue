@@ -1,7 +1,7 @@
 <script setup>
 import { LIKED_STATUSES as LIKED_STATUS_LIST } from '../statuses.js'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { formatListingAddress } from '../views/listingUtils.js'
+import { formatListingAddress, listingImages } from '../views/listingUtils.js'
 import { scoreBand, scoreColor } from '../views/scorePresentation.js'
 
 const mapHeight = ref(parseInt(localStorage.getItem('map-height') || '480'))
@@ -70,14 +70,7 @@ function mappableListings() {
 }
 
 function imageUrls(listing) {
-  const details = listing.all_property_details || {}
-  const seen = new Set()
-  const all = [
-    listing.image_url_1, listing.image_url_2,
-    details['Image 1 URL'], details['Image 2 URL'], details['Image 3 URL'],
-    ...(Array.isArray(listing.images) ? listing.images : []),
-  ]
-  return all.filter(url => typeof url === 'string' && url.startsWith('http') && !seen.has(url) && seen.add(url))
+  return listingImages(listing)
 }
 
 function shortDescription(listing) {

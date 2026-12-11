@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import ComparisonActions from './ComparisonActions.vue'
-import { formatListingAddress } from '../views/listingUtils.js'
+import { formatListingAddress, listingImages } from '../views/listingUtils.js'
 
 const props = defineProps({ listings: { type: Array, default: () => [] }, allLists: { type: Array, default: () => [] } })
 const emit = defineEmits(['remove', 'close', 'updated'])
@@ -40,10 +40,7 @@ const sortedListings = computed(() => [...props.listings].sort((a, b) => {
 }))
 
 function imageUrls(listing) {
-  const detailImages = Object.entries(listing.all_property_details || {})
-    .filter(([key, value]) => /^Image \d+ URL$/i.test(key) && value)
-    .map(([, value]) => value)
-  return [...new Set([listing.image_url_1, listing.image_url_2, ...(Array.isArray(listing.images) ? listing.images : []), ...detailImages].filter(Boolean))]
+  return listingImages(listing)
 }
 
 function imageIndex(listing) {

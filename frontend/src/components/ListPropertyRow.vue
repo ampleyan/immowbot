@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatListingAddress } from '../views/listingUtils.js'
+import { formatListingAddress, listingImages } from '../views/listingUtils.js'
 
 defineProps({
   listing: { type: Object, required: true },
@@ -26,10 +26,7 @@ function specs(listing: Record<string, unknown>) {
 }
 
 function imageUrl(listing: Record<string, unknown>) {
-  if (typeof listing.image_url_1 === 'string') return listing.image_url_1
-  if (Array.isArray(listing.images) && typeof listing.images[0] === 'string') return listing.images[0]
-  if (typeof listing.image_url === 'string') return listing.image_url
-  return ''
+  return listingImages(listing)[0] || ''
 }
 </script>
 

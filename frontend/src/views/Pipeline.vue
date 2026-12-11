@@ -2,7 +2,7 @@
 import { PIPELINE_STATUSES, ACTIVE_STATUSES } from '../statuses.js'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '../api.js'
-import { formatListingAddress } from './listingUtils.js'
+import { formatListingAddress, listingImages } from './listingUtils.js'
 import LoadingSpinner from '../components/LoadingSpinner.vue'
 
 const props = defineProps({ rental: Boolean })
@@ -112,13 +112,7 @@ async function saveNote(listing) {
 const imgIdx = reactive({})
 
 function pipelineImages(listing) {
-  const d = listing.all_property_details || {}
-  const seen = new Set()
-  return [
-    listing.image_url_1, listing.image_url_2,
-    d['Image 1 URL'], d['Image 2 URL'], d['Image 3 URL'],
-    ...(Array.isArray(listing.images) ? listing.images : []),
-  ].filter(u => typeof u === 'string' && u.startsWith('http') && !seen.has(u) && seen.add(u))
+  return listingImages(listing)
 }
 
 function stepPipelineImg(url, dir, e) {

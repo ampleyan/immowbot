@@ -90,14 +90,52 @@ export function listingKey(listing: Listing): string {
   return `${listing.source || ''}:${listing.source_listing_id || listing.url || ''}`
 }
 
-export function hasInsufficientPictures(listing: Listing): boolean {
-  const details = listing.all_property_details || {}
+// A scraped photo can be a plain URL or an object such as { url } or { largeUrl, sizes }.
+function photoUrl(value: unknown): string | null {
+  if (typeof value === 'string') {
+    const url = value.trim()
+    return url.startsWith('http') ? url : null
+  }
+  if (!value || typeof value !== 'object') return null
+  const photo = value as Record<string, unknown>
+  for (const key of ['largeUrl', 'url', 'mediumUrl', 'src']) {
+    const url = photoUrl(photo[key])
+    if (url) return url
+  }
+  const sizes = photo.sizes
+  if (sizes && typeof sizes === 'object') {
+    for (const key of ['1536', '1280', '1024', '768', '640', '320']) {
+      const url = photoUrl((sizes as Record<string, unknown>)[key])
+      if (url) return url
+    }
+  }
+  return null
+}
+
+/** Every distinct photo the scrapers found for a listing, in source order. */
+export function listingImages(listing: Partial<Listing> & Record<string, unknown>): string[] {
+  const details = (listing.all_property_details || {}) as Record<string, unknown>
   const detailImages = Object.entries(details)
     .filter(([key]) => /^Image \d+ URL$/i.test(key))
+    .sort(([a], [b]) => Number(a.match(/\d+/)?.[0]) - Number(b.match(/\d+/)?.[0]))
     .map(([, value]) => value)
-  const candidates = [listing.image_url_1, listing.image_url_2, ...(listing.images || []), ...detailImages]
-  const usable = new Set(candidates.filter(value => typeof value === 'string' && value.startsWith('http')))
-  return usable.size < 3
+  const candidates = [
+    listing.image_url_1,
+    listing.image_url_2,
+    ...(Array.isArray(listing.images) ? listing.images : []),
+    ...detailImages,
+    listing.image_url,
+  ]
+  const urls: string[] = []
+  for (const candidate of candidates) {
+    const url = photoUrl(candidate)
+    if (url && !urls.includes(url)) urls.push(url)
+  }
+  return urls
+}
+
+export function hasInsufficientPictures(listing: Listing): boolean {
+  return listingImages(listing).length < 3
 }
 
 export function potentialBenefits(listing: Listing): string[] {

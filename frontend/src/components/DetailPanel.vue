@@ -1,8 +1,9 @@
 <script setup>
 import { ref, computed, inject, onMounted, watch, nextTick } from 'vue'
 import { api } from '../api.js'
-import { formatListingAddress, formatListingDate, listingAge } from '../views/listingUtils.js'
+import { formatListingAddress, formatListingDate, listingAge, listingImages } from '../views/listingUtils.js'
 import MapView from './MapView.vue'
+import PhotoCarousel from './PhotoCarousel.vue'
 import { formatScorePoints, scoreBand, scoreComponentRows } from '../views/scorePresentation.js'
 
 const props = defineProps(['listing'])
@@ -166,19 +167,29 @@ function scheduleNoteSave() {
 onMounted(loadNote)
 watch(() => props.listing.source + ':' + props.listing.source_listing_id, loadNote)
 
-const images = computed(() => {
-  const l = props.listing
-  const d = l.all_property_details || {}
-  const detailImages = Object.entries(d)
-    .filter(([key, value]) => /^Image \d+ URL$/i.test(key) && value)
-    .map(([, value]) => value)
-  const candidates = [
-    l.image_url_1, l.image_url_2,
-    ...(Array.isArray(l.images) ? l.images : []),
-    ...detailImages,
-  ]
-  return [...new Set(candidates.filter(u => typeof u === 'string' && u.startsWith('http')))]
+const images = computed(() => listingImages(props.listing))
+watch(() => props.listing.url, () => { imageIdx.value = 0; modalOpen.value = false })
+
+// Keep the active thumbnail visible as the photo changes.
+const thumbStrip = ref(null)
+watch(imageIdx, async idx => {
+  await nextTick()
+  thumbStrip.value?.children?.[idx]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
 })
+
+// Full-screen viewer: focus moves in on open and back to the photo on close.
+const viewer = ref(null)
+let viewerReturnFocus = null
+async function openViewer() {
+  viewerReturnFocus = document.activeElement
+  modalOpen.value = true
+  await nextTick()
+  viewer.value?.querySelector('.photo-carousel')?.focus()
+}
+function closeViewer() {
+  modalOpen.value = false
+  viewerReturnFocus?.focus?.()
+}
 
 const mapsUrl = computed(() => {
   const l = props.listing
@@ -525,18 +536,19 @@ function interactionDate(value) {
 
     <div>
       <div v-if="images.length" class="detail-gallery">
-        <button class="gallery-image-button" type="button" @click="modalOpen = true" :aria-label="`Open image ${imageIdx + 1} larger`">
-          <img :src="images[imageIdx]" :alt="listing.source" />
-        </button>
-        <div v-if="images.length > 1" class="gallery-thumbs" role="group" aria-label="Property images">
-          <button v-for="(image, idx) in images" :key="image + idx" type="button" :class="['gallery-thumb', { active: idx === imageIdx }]" @click="imageIdx = idx" :aria-label="`Show image ${idx + 1}`" :aria-pressed="idx === imageIdx">
-            <img :src="image" alt="" />
+        <PhotoCarousel
+          v-model="imageIdx"
+          class="gallery-image-button"
+          :images="images"
+          :alt="formatListingAddress(listing) || 'Property'"
+          variant="detail"
+          openable
+          @open="openViewer"
+        />
+        <div v-if="images.length > 1" ref="thumbStrip" class="gallery-thumbs" role="group" aria-label="All photos">
+          <button v-for="(image, idx) in images" :key="image" type="button" :class="['gallery-thumb', { active: idx === imageIdx }]" @click="imageIdx = idx" :aria-label="`Show photo ${idx + 1} of ${images.length}`" :aria-pressed="idx === imageIdx">
+            <img :src="image" alt="" loading="lazy" decoding="async" />
           </button>
-        </div>
-        <div v-if="images.length > 1" class="gallery-nav">
-          <button class="btn btn-secondary btn-sm" @click="imageIdx = (imageIdx - 1 + images.length) % images.length">‹ Prev</button>
-          <button class="btn btn-secondary btn-sm" @click="imageIdx = (imageIdx + 1) % images.length">Next ›</button>
-          <span class="gallery-caption">{{ imageIdx + 1 }} / {{ images.length }}</span>
         </div>
       </div>
       <div v-else class="detail-no-photos">No photos available</div>
@@ -550,9 +562,9 @@ function interactionDate(value) {
 
     </div>
 
-    <div v-if="modalOpen" class="image-modal" role="dialog" aria-modal="true" aria-label="Property photo" @click.self="modalOpen = false" @keydown.esc="modalOpen = false">
-      <button class="image-modal-close" type="button" aria-label="Close image" @click="modalOpen = false">×</button>
-      <img :src="images[imageIdx]" :alt="listing.source" />
+    <div v-if="modalOpen" ref="viewer" class="image-modal" role="dialog" aria-modal="true" aria-label="Property photos" @click.self="closeViewer" @keydown.esc.stop="closeViewer">
+      <button class="image-modal-close" type="button" aria-label="Close photos" @click="closeViewer">×</button>
+      <PhotoCarousel v-model="imageIdx" :images="images" :alt="formatListingAddress(listing) || 'Property'" variant="viewer" />
     </div>
   </div>
 </template>
