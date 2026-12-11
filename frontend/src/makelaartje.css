@@ -336,3 +336,7 @@ html.theme-vlaams .card-address, html.theme-vlaams .card-price { color: var(--in
   .cards-grid .card .card-img { width: 180px; height: 8rem; }
 }
 .cards-grid .card .card-badges { display: flex; flex-wrap: wrap; gap: .3rem; min-width: 0; }
+
+/* The scroll container spans the full width so the wheel works over the side margins;
+   the content column is centred with padding instead of a max-width box. */
+.tab-content { max-width: none; width: 100%; margin: 0; padding-inline: var(--page-pad); }

@@ -1,18 +1,18 @@
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from './api.js'
 import Login from './components/Login.vue'
 import Register from './components/Register.vue'
 import HomeView from './views/HomeView.vue'
 import BuySearchSettings from './components/BuySearchSettings.vue'
-import Listings from './views/Listings.vue'
-import RentSearch from './views/RentSearch.vue'
-import Alerts from './views/Alerts.vue'
-import Lists from './views/Lists.vue'
-import Pipeline from './views/Pipeline.vue'
-import HelpModal from './components/HelpModal.vue'
-import Manage from './views/Manage.vue'
+const Listings = defineAsyncComponent(() => import('./views/Listings.vue'))
+const RentSearch = defineAsyncComponent(() => import('./views/RentSearch.vue'))
+const Alerts = defineAsyncComponent(() => import('./views/Alerts.vue'))
+const Lists = defineAsyncComponent(() => import('./views/Lists.vue'))
+const Pipeline = defineAsyncComponent(() => import('./views/Pipeline.vue'))
+const HelpModal = defineAsyncComponent(() => import('./components/HelpModal.vue'))
+const Manage = defineAsyncComponent(() => import('./views/Manage.vue'))
 import { applyTheme, theme, toggleTheme } from './composables/theme.js'
 
 applyTheme()

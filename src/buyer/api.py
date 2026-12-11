@@ -261,6 +261,11 @@ def _require_admin(request):
     return user
 
 
+from fastapi.middleware.gzip import GZipMiddleware
+
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+
 @app.middleware("http")
 async def require_login(request: Request, call_next):
     public = {"/api/auth/login", "/api/auth/login-trusted", "/api/auth/trusted", "/api/auth/me", "/api/health"}
@@ -817,9 +822,9 @@ def get_list_items(request: Request, list_id: int):
             search_id = _search_id_for_transaction(store, user_id, transaction)
             config = store.get_search(search_id)["config"]
             market_pool = store.latest_listings(transaction, user_id)
+            workflows = store.get_workflows_for_listings(user_id, [(item.get("source", ""), str(item.get("source_listing_id", ""))) for item in subset])
             for listing in score_listing_context(subset, config, transaction, market_pool=market_pool):
-                workflow = store.get_workflow(user_id, listing.get("source", ""), listing.get("source_listing_id", ""))
-                listing["_workflow"] = workflow
+                listing["_workflow"] = workflows[(listing.get("source", ""), str(listing.get("source_listing_id", "")))]
                 enriched.append(listing)
         return enriched
     finally:
@@ -1205,20 +1210,26 @@ def clear_alerts(request: Request):
         store.close()
 
 
-def _smart_listing_results(store, user_id, rule):
+def _smart_list_context(store, user_id):
+    """Score the sale pool and load workflows once, so several Smart lists can reuse them."""
     search_id = _get_or_init_search_id(store, user_id)
     config = store.get_search(search_id)["config"]
-    needs_rating = rule and rule.get("rating_min") is not None
     listings = store.latest_listings("sale", user_id)
+    scored = score_listing_context(listings, config, "sale", market_pool=listings)
+    keys = [(item.get("source", ""), str(item.get("source_listing_id", ""))) for item in scored]
+    workflows = store.get_workflows_for_listings(user_id, keys)
+    return scored, workflows
+
+
+def _smart_listing_results(store, user_id, rule, context=None):
+    scored, workflows = context or _smart_list_context(store, user_id)
     results = []
-    for listing in score_listing_context(listings, config, "sale", market_pool=listings):
+    for listing in scored:
         score = listing["_score"]
         purchase = listing["_purchase_estimate"]
-        workflow = store.get_workflow(user_id, listing.get("source", ""), listing.get("source_listing_id", "")) if needs_rating else None
-        rating = (workflow or {}).get("rating")
+        workflow = workflows[(listing.get("source", ""), str(listing.get("source_listing_id", "")))]
+        rating = workflow.get("rating")
         if matches_rule(listing, rule, score, purchase, rating=rating):
-            if not needs_rating:
-                workflow = store.get_workflow(user_id, listing.get("source", ""), listing.get("source_listing_id", ""))
             results.append({**listing, "_workflow": workflow, "_smart_list_reason": explain_rule_match(listing, rule, score, purchase, rating=rating)})
     return results
 
@@ -1231,8 +1242,11 @@ def get_smart_lists(request: Request):
     try:
         store.ensure_builtin_smart_lists(user_id, BUILTIN_SMART_LISTS)
         result = []
+        context = None
         for item in store.get_smart_lists(user_id):
-            matches = _smart_listing_results(store, user_id, item["rule"]) if item["enabled"] else []
+            if item["enabled"] and context is None:
+                context = _smart_list_context(store, user_id)
+            matches = _smart_listing_results(store, user_id, item["rule"], context) if item["enabled"] else []
             result.append({**item, "item_count": len(matches)})
         return result
     finally:
@@ -1403,9 +1417,14 @@ if os.path.isdir(_dist):
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa_fallback(full_path: str):
-        file_path = os.path.join(_dist, full_path)
-        if os.path.isfile(file_path):
-            return FileResponse(file_path)
-        return FileResponse(os.path.join(_dist, "index.html"))
+        file_path = os.path.realpath(os.path.join(_dist, full_path))
+        if file_path.startswith(os.path.realpath(_dist) + os.sep) and os.path.isfile(file_path):
+            # Vite emits content-hashed names under assets/, so they never change once built.
+            if full_path.startswith("assets/"):
+                return FileResponse(file_path, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+            if full_path in ("sw.js", "index.html") or full_path.startswith("workbox-"):
+                return FileResponse(file_path, headers={"Cache-Control": "no-cache"})
+            return FileResponse(file_path, headers={"Cache-Control": "public, max-age=86400"})
+        return FileResponse(os.path.join(_dist, "index.html"), headers={"Cache-Control": "no-cache"})
 
     app.mount("/assets", StaticFiles(directory=os.path.join(_dist, "assets")), name="assets")
