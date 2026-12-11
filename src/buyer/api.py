@@ -33,6 +33,7 @@ from src.buyer.search_config import (
 from src.buyer.smart_lists import BUILTIN_SMART_LISTS, explain_rule_match, matches_rule
 from src.buyer.change_tracking import diff_versions
 from src.buyer import attention
+from src.buyer.statuses import LIKED_STATUSES
 from src.buyer.duplicate_detection import duplicate_groups
 from src.buyer.collection_runner import CollectionQueue
 from src.buyer.listing_reader import read_listing_results, score_listing_context
@@ -1300,7 +1301,7 @@ def get_smart_list_items(request: Request, list_id: int):
         store.close()
 
 
-EXPORT_STATUSES = {"Interested", "Contacted", "Visit planned", "Offer"}
+EXPORT_STATUSES = LIKED_STATUSES
 
 @app.get("/api/export/interested")
 def export_interested(request: Request):

@@ -8,6 +8,7 @@ import {
   sortListings,
 } from './listingUtils.js'
 import { scoreBand } from './scorePresentation.js'
+import { PIPELINE_STATUSES } from '../statuses.js'
 
 const FILTER_DEFAULTS = {
   sources: [], postcodes: [], epc: [], benefits: [], matchLevel: '',
@@ -21,7 +22,7 @@ const FILTER_DEFAULTS = {
 
 const VALID_TRIAGE_FILTERS = ['all', 'new', 'changed', 'follow-up']
 const ALL_EPC = ['A++', 'A+', 'A', 'B', 'C', 'D', 'E', 'F', 'G']
-const WORKFLOW_STATUSES = ['Interested', 'Contacted', 'Visit planned', 'Offer', 'On hold', 'Rejected']
+const WORKFLOW_STATUSES = PIPELINE_STATUSES
 
 function loadSavedFilters(key) {
   try {

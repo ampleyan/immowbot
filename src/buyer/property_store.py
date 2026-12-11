@@ -1,3 +1,4 @@
+from src.buyer.statuses import WORKFLOW_STATUSES
 import hashlib
 import hmac
 import json
@@ -771,7 +772,7 @@ class PropertyStore:
         allowed = ("status", "contact_date", "next_follow_up_date", "agent_name", "agent_phone", "agent_email", "offer_amount", "rejection_reason", "rating")
         values = {key: data.get(key) for key in allowed}
         values["status"] = values["status"] or "New"
-        if values["status"] not in ("New", "Interested", "Contacted", "Visit planned", "Offer", "Rejected", "On hold"):
+        if values["status"] not in WORKFLOW_STATUSES:
             raise ValueError("invalid workflow status")
         previous = self.connection.execute(
             "SELECT status FROM listing_workflow WHERE user_id = %s AND source = %s AND source_listing_id = %s",

@@ -1,4 +1,5 @@
 <script setup>
+import { PIPELINE_STATUSES, ACTIVE_STATUSES } from '../statuses.js'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '../api.js'
 import { formatListingAddress } from './listingUtils.js'
@@ -6,7 +7,7 @@ import LoadingSpinner from '../components/LoadingSpinner.vue'
 
 const props = defineProps({ rental: Boolean })
 
-const statuses = ['Interested', 'Contacted', 'Visit planned', 'Offer', 'On hold', 'Rejected']
+const statuses = PIPELINE_STATUSES
 const listings = ref([])
 const loading = ref(false)
 const error = ref('')
@@ -20,7 +21,7 @@ const columns = computed(() => statuses.map(status => ({
 const boardEmpty = computed(() => columns.value.every(column => !column.listings.length))
 const phoneStatus = ref('')
 const shownStatus = computed(() => phoneStatus.value || columns.value[0]?.status || '')
-const activeCount = computed(() => listings.value.filter(listing => ['Interested', 'Contacted', 'Visit planned', 'Offer', 'On hold'].includes(listing._workflow?.status)).length)
+const activeCount = computed(() => listings.value.filter(listing => ACTIVE_STATUSES.includes(listing._workflow?.status)).length)
 
 async function load() {
   loading.value = true
