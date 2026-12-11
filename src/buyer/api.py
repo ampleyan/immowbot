@@ -32,6 +32,7 @@ from src.buyer.search_config import (
 )
 from src.buyer.smart_lists import BUILTIN_SMART_LISTS, explain_rule_match, matches_rule
 from src.buyer.change_tracking import diff_versions
+from src.buyer import attention
 from src.buyer.duplicate_detection import duplicate_groups
 from src.buyer.collection_runner import CollectionQueue
 from src.buyer.listing_reader import read_listing_results, score_listing_context
@@ -1105,59 +1106,6 @@ def merge_duplicates(request: Request, body: dict):
         store.close()
 
 
-def _refresh_alerts(store, user_id):
-    alerts_since = store.get_alerts_since(user_id)
-    if not alerts_since:
-        return
-    pending_alerts = []
-    for change_row in store.sale_alert_changes_since(alerts_since, user_id):
-        source = change_row["source"]
-        source_listing_id = str(change_row["source_listing_id"])
-        first_seen_at = change_row["first_seen_at"]
-        if first_seen_at and first_seen_at > alerts_since:
-            pending_alerts.append((
-                source, source_listing_id, "new",
-                "New listing matches your search", change_row["url"],
-            ))
-        previous_payload = change_row["previous_payload"]
-        current_payload = change_row["payload_json"]
-        if previous_payload and current_payload:
-            for change in diff_versions(previous_payload, current_payload):
-                if change["change_type"] in ("price_reduction", "photos_added"):
-                    pending_alerts.append((
-                        source, source_listing_id, change["change_type"],
-                        "Price reduced" if change["change_type"] == "price_reduction" else "New photos added",
-                        change_row["url"],
-                    ))
-    store.add_alerts(user_id, pending_alerts)
-
-
-def _brief_counts(store, user_id, transaction, config, alert_rows):
-    changed_keys = {
-        (row["source"], str(row["source_listing_id"]))
-        for row in alert_rows
-        if row["kind"] in ("price_reduction", "photos_added")
-    }
-    counts = {"active_count": 0, "new_count": 0, "changed_count": 0, "follow_up_count": 0, "review_count": 0}
-    now = datetime.now(timezone.utc)
-    for row in store.latest_listing_brief_rows(user_id, transaction):
-        listing = {**row["listing"], "transaction_type": transaction}
-        if exclusion_reasons(listing, config):
-            continue
-        counts["active_count"] += 1
-        first_seen = row["first_seen_at"]
-        age = (now - first_seen).total_seconds() if first_seen else None
-        if age is not None and 0 <= age <= 24 * 60 * 60:
-            counts["new_count"] += 1
-        if row["next_follow_up_date"]:
-            counts["follow_up_count"] += 1
-        if not str(row["note"] or "").strip() and row["workflow_status"] in (None, "New"):
-            counts["review_count"] += 1
-        if (row["source"], str(row["source_listing_id"])) in changed_keys:
-            counts["changed_count"] += 1
-    return counts
-
-
 @app.get("/api/brief")
 def get_brief(request: Request):
     user = _require_current_user(request)
@@ -1166,9 +1114,9 @@ def get_brief(request: Request):
     try:
         search_id = _get_or_init_search_id(store, user_id)
         config = store.get_search(search_id)["config"]
-        _refresh_alerts(store, user_id)
+        attention.refresh_alerts(store, user_id)
         alert_rows = store.get_alert_summary_rows(user_id)
-        counts = _brief_counts(store, user_id, "sale", config, alert_rows)
+        counts = attention.brief_counts(store, user_id, "sale", config, alert_rows)
         counts["unread_alert_count"] = sum(row["read_at"] is None for row in alert_rows)
         return counts
     finally:
@@ -1194,14 +1142,14 @@ def get_today(request: Request):
     user_id = user["id"]
     store = get_store()
     try:
-        _refresh_alerts(store, user_id)
+        attention.refresh_alerts(store, user_id)
         alert_rows = store.get_alert_summary_rows(user_id)
         workspaces = {}
         for transaction in ("sale", "rent"):
             search_id = _search_id_for_transaction(store, user_id, transaction)
             config = store.get_search(search_id)["config"]
             workspaces[transaction] = {
-                **_brief_counts(store, user_id, transaction, config, alert_rows),
+                **attention.brief_counts(store, user_id, transaction, config, alert_rows),
                 "automation": _automation_view(store.get_automation(user_id, transaction)),
                 "last_run": _last_run_summary(store, user_id, transaction, search_id, config),
             }
@@ -1216,7 +1164,7 @@ def get_alerts(request: Request):
     user_id = user["id"]
     store = get_store()
     try:
-        _refresh_alerts(store, user_id)
+        attention.refresh_alerts(store, user_id)
         return store.get_alerts(user_id)
     finally:
         store.close()
@@ -1227,7 +1175,7 @@ def get_alert_summary(request: Request):
     user = _require_current_user(request)
     store = get_store()
     try:
-        _refresh_alerts(store, user["id"])
+        attention.refresh_alerts(store, user["id"])
         rows = store.get_alert_summary_rows(user["id"])
         return {"unread_alert_count": sum(row["read_at"] is None for row in rows)}
     finally:
