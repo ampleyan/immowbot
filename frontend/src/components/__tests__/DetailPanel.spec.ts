@@ -67,6 +67,22 @@ describe('DetailPanel', () => {
     expect(wrapper.find('.detail-gallery > .gallery-image-button img').attributes('src')).toBe('https://example.test/three.jpg')
   })
 
+  it('keeps the map folded under the photos until asked for, and remembers the choice', async () => {
+    localStorage.removeItem('detailMapOpen')
+    const located = { ...listing, latitude: 51.2, longitude: 4.4 }
+    const wrapper = mount(DetailPanel, { props: { listing: located }, global: { stubs: { MapView: true } } })
+
+    const media = wrapper.get('.media-card')
+    expect(media.find('.detail-gallery').exists()).toBe(true)
+    expect(media.find('.location-map').exists()).toBe(false)
+
+    await media.get('.location-toggle').trigger('click')
+    expect(media.find('.location-map').exists()).toBe(true)
+    expect(media.get('.location-toggle').attributes('aria-expanded')).toBe('true')
+    expect(localStorage.getItem('detailMapOpen')).toBe('1')
+    localStorage.removeItem('detailMapOpen')
+  })
+
   it('logs a contact event and shows it in the timeline', async () => {
     vi.spyOn(api, 'getInteractions').mockResolvedValue([])
     const addInteraction = vi.spyOn(api, 'addInteraction').mockResolvedValue({

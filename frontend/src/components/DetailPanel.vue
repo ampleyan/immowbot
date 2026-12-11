@@ -168,6 +168,17 @@ onMounted(loadNote)
 watch(() => props.listing.source + ':' + props.listing.source_listing_id, loadNote)
 
 const images = computed(() => listingImages(props.listing))
+
+// The map stays folded under the photos until asked for; the choice is remembered.
+const MAP_OPEN_KEY = 'detailMapOpen'
+const mapOpen = ref(readMapOpen())
+function readMapOpen() {
+  try { return localStorage.getItem(MAP_OPEN_KEY) === '1' } catch { return false }
+}
+function toggleMap() {
+  mapOpen.value = !mapOpen.value
+  try { localStorage.setItem(MAP_OPEN_KEY, mapOpen.value ? '1' : '0') } catch {}
+}
 watch(() => props.listing.url, () => { imageIdx.value = 0; modalOpen.value = false })
 
 // Keep the active thumbnail visible as the photo changes.
@@ -414,13 +425,38 @@ function interactionDate(value) {
         Excluded · {{ listing._exclusions.join(' · ') }}
       </div>
 
-      <section v-if="detailTab === 'overview' && hasCoordinates" class="location-card" aria-label="Location on map">
-        <header class="location-card-head">
-          <h3>Location on map</h3>
-          <span>{{ [listing.postcode, listing.city].filter(Boolean).join(' ') }}</span>
-          <a :href="mapsUrl" target="_blank" rel="noopener">Open full map ↗</a>
-        </header>
-        <MapView :listings="mapListings" :focus-url="listing.url" compact quiet />
+      <section v-if="detailTab === 'overview'" class="media-card" aria-label="Photos and location">
+        <div v-if="images.length" class="detail-gallery">
+          <PhotoCarousel
+            v-model="imageIdx"
+            class="gallery-image-button"
+            :images="images"
+            :alt="formatListingAddress(listing) || 'Property'"
+            variant="detail"
+            openable
+            @open="openViewer"
+          />
+          <div v-if="images.length > 1" ref="thumbStrip" class="gallery-thumbs" role="group" aria-label="All photos">
+            <button v-for="(image, idx) in images" :key="image" type="button" :class="['gallery-thumb', { active: idx === imageIdx }]" @click="imageIdx = idx" :aria-label="`Show photo ${idx + 1} of ${images.length}`" :aria-pressed="idx === imageIdx">
+              <img :src="image" alt="" loading="lazy" decoding="async" />
+            </button>
+          </div>
+        </div>
+        <div v-else class="detail-no-photos">No photos available</div>
+        <div v-if="hasCoordinates || mapsUrl" class="location-strip">
+          <button v-if="hasCoordinates" class="location-toggle" type="button" :aria-expanded="mapOpen" aria-controls="detail-location-map" @click="toggleMap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z" /><circle cx="12" cy="10" r="2.2" /></svg>
+            <span class="location-toggle-text">
+              <strong>{{ mapOpen ? 'Hide map' : 'Show on map' }}</strong>
+              <small>{{ formatListingAddress(listing) || 'Location' }}</small>
+            </span>
+            <span class="location-toggle-chevron" aria-hidden="true">{{ mapOpen ? '⌃' : '⌄' }}</span>
+          </button>
+          <a v-if="mapsUrl" class="location-external" :href="mapsUrl" target="_blank" rel="noopener">Google Maps ↗</a>
+        </div>
+        <div v-if="hasCoordinates && mapOpen" id="detail-location-map" class="location-map">
+          <MapView :listings="mapListings" :focus-url="listing.url" compact quiet />
+        </div>
       </section>
 
       <div v-if="listing.description_english || listing.description" class="detail-desc">
@@ -535,23 +571,6 @@ function interactionDate(value) {
     </div>
 
     <div>
-      <div v-if="images.length" class="detail-gallery">
-        <PhotoCarousel
-          v-model="imageIdx"
-          class="gallery-image-button"
-          :images="images"
-          :alt="formatListingAddress(listing) || 'Property'"
-          variant="detail"
-          openable
-          @open="openViewer"
-        />
-        <div v-if="images.length > 1" ref="thumbStrip" class="gallery-thumbs" role="group" aria-label="All photos">
-          <button v-for="(image, idx) in images" :key="image" type="button" :class="['gallery-thumb', { active: idx === imageIdx }]" @click="imageIdx = idx" :aria-label="`Show photo ${idx + 1} of ${images.length}`" :aria-pressed="idx === imageIdx">
-            <img :src="image" alt="" loading="lazy" decoding="async" />
-          </button>
-        </div>
-      </div>
-      <div v-else class="detail-no-photos">No photos available</div>
 
       <table class="detail-table">
         <tr v-for="[k, v] in details" :key="k">

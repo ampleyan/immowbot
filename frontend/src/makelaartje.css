@@ -130,7 +130,7 @@ code, .card-id, .mono, .last-synced { font-family: var(--font-mono); }
 .detail-panel[data-tab="pipeline"] > div > :not(.detail-tabs):not(.detail-header):not(.workflow-section):not(.property-note-section):not(.interaction-section):not(.changes-section) { display: none; }
 
 /* Detail cards share one rhythm: white surface, hairline, 12px radius */
-.detail-panel :is(.score-section, .explanation-section, .commute-section, .purchase-estimate, .workflow-section, .property-note-section, .interaction-section, .changes-section, .detail-desc, .location-card) { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); margin-bottom: var(--space-2); }
+.detail-panel :is(.score-section, .explanation-section, .commute-section, .purchase-estimate, .workflow-section, .property-note-section, .interaction-section, .changes-section, .detail-desc, .location-card, .media-card) { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); margin-bottom: var(--space-2); }
 .detail-metrics { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); }
 .detail-metric-value { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
 .detail-panel .score-title { font-family: var(--font-display); font-size: 1.1rem; font-weight: 600; color: var(--ink); }
@@ -398,3 +398,26 @@ html.theme-vlaams .card-address, html.theme-vlaams .card-price { color: var(--in
 .card-img .photo-carousel .photo-carousel-img { width: 100%; height: 100%; }
 .image-modal { background: rgb(20 4 10 / .94); }
 .image-modal .photo-carousel-viewer:focus-visible { box-shadow: none; }
+
+/* ── Detail: photos with the location folded underneath ── */
+.detail-panel .media-card { padding: var(--space-2); overflow: hidden; }
+.media-card .detail-gallery { margin: 0; }
+.media-card .detail-gallery .photo-carousel-detail { margin-bottom: .4rem; }
+.media-card .gallery-thumbs { margin-bottom: 0; }
+.media-card .detail-no-photos { padding: var(--space-3); text-align: center; color: var(--text-1b); background: var(--surface-low); border-radius: var(--radius-md); }
+.location-strip { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--line); }
+.location-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: .6rem; padding: .45rem .6rem; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); text-align: start; cursor: pointer; }
+.location-toggle:hover { background: var(--surface-low); }
+.location-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.location-toggle svg { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--primary); stroke-width: 2; stroke-linejoin: round; }
+.location-toggle-text { min-width: 0; display: grid; }
+.location-toggle-text strong { font-size: .9rem; font-weight: 600; }
+.location-toggle-text small { font-size: .78rem; color: var(--text-1b); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.location-toggle-chevron { margin-inline-start: auto; color: var(--text-1b); }
+.location-external { flex: none; font-size: .8rem; font-weight: 600; color: var(--primary); padding: .45rem .5rem; border-radius: var(--radius-md); }
+.location-external:hover { background: var(--surface-low); }
+.location-map { margin-top: .5rem; }
+.location-map .listing-map { border-radius: var(--radius-md); border: 1px solid var(--line); }
+.location-map .map-legend { display: none; }
+html.theme-vlaams .location-toggle { color: inherit; }
+html.theme-vlaams .location-toggle:hover, html.theme-vlaams .location-external:hover { background: rgb(255 255 255 / .06); }
