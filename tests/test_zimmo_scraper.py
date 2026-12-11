@@ -187,14 +187,22 @@ class ZimmoGalleryTest(unittest.TestCase):
         self.assertEqual(ZimmoScraper._extract_zimmo_images(self.page([])), ["https://files.zimmo.be/x/listings/1/images/first"])
 
 
-class ZimmoRentUrlTest(unittest.TestCase):
+class ZimmoSearchUrlTest(unittest.TestCase):
     def setUp(self):
         self.scraper = ZimmoScraper.__new__(ZimmoScraper)
 
-    def test_rent_search_uses_the_city_page_with_a_price_cap(self):
-        url = self.scraper._build_search_url(max_price=1500, postal_codes=["BE-2018", "2000"], transaction_type="rent")
-        self.assertEqual(url, "https://www.zimmo.be/nl/antwerpen-2018/te-huur/?price_max=1500")
+    def test_rent_search_filters_antwerp_by_price(self):
+        url = self.scraper._build_search_url(max_price=1500, transaction_type="rent")
+        self.assertEqual(url, "https://www.zimmo.be/nl/zoek/te-huur/filter?price=1500&category=HOUSE,APARTMENT&placeId=3270,3271,3272,3267")
 
-    def test_rent_search_defaults_to_antwerp_centre(self):
+    def test_rent_search_without_a_cap_still_covers_antwerp(self):
         url = self.scraper._build_search_url(transaction_type="rent")
-        self.assertEqual(url, "https://www.zimmo.be/nl/antwerpen-2000/te-huur/")
+        self.assertEqual(url, "https://www.zimmo.be/nl/zoek/te-huur/filter?category=HOUSE,APARTMENT&placeId=3270,3271,3272,3267")
+
+    def test_sale_search_follows_the_configured_filters(self):
+        url = self.scraper._build_sale_search_url(385000, 80, ["A", "B"])
+        self.assertEqual(
+            url,
+            "https://www.zimmo.be/nl/zoek/te-koop/filter?price=385000&floorspaceSurface=80-"
+            "&energyLabel=A,A_MINUS,B_PLUS,B,B_MINUS&category=HOUSE,APARTMENT&placeId=3270,3271,3272,3267",
+        )

@@ -4,7 +4,6 @@ Zimmo.be scraper - specialized scraper for Zimmo real estate platform.
 from typing import List, Dict, Optional
 from urllib.parse import urlencode
 from datetime import datetime
-import base64
 import time
 import json
 import re
@@ -121,13 +120,13 @@ class ZimmoScraper(BasePropertyScraper):
             return basic_url
     
     def _build_rent_search_url(self, max_price: Optional[int] = None, postal_codes: Optional[List[str]] = None) -> str:
-        """Rentals: Zimmo's `/zoek/te-huur?postcode=` and its base64 `search` filter both fail
-        (ignored, or a 504), while the city page with `price_max` filters properly and also
-        lists the neighbouring districts."""
-        codes = [str(code).replace("BE-", "").strip() for code in (postal_codes or [])]
-        code = next((c for c in codes if is_antwerp_postcode(c)), "2000")
-        url = f"https://www.zimmo.be/nl/antwerpen-{code}/te-huur/"
-        return f"{url}?{urlencode({'price_max': int(max_price)})}" if max_price else url
+        """Rentals use the same readable filter form as sales: it honours the price cap, covers
+        the Antwerp districts and paginates. (`/zoek/te-huur?postcode=` is ignored by the site
+        and the city page ignores `price_max`.)"""
+        params = [("category", "HOUSE,APARTMENT"), ("placeId", ",".join(map(str, self.ANTWERP_PLACE_IDS)))]
+        if max_price:
+            params.insert(0, ("price", str(int(max_price))))
+        return "https://www.zimmo.be/nl/zoek/te-huur/filter?" + "&".join(f"{key}={value}" for key, value in params)
 
     # Zimmo place ids for the districts of Antwerp.
     ANTWERP_PLACE_IDS = (3270, 3271, 3272, 3267)
@@ -135,23 +134,19 @@ class ZimmoScraper(BasePropertyScraper):
                   "C": ["C_PLUS", "C", "C_MINUS"], "D": ["D"], "E": ["E"], "F": ["F"], "G": ["G"]}
 
     def _build_sale_search_url(self, max_price=None, min_surface=None, epc_scores=None) -> str:
-        """Sale search for Antwerp; filters travel as base64 JSON in `search`. Listings with an
-        unknown price, surface or EPC stay in so nothing is lost to missing data."""
-        search = {
-            "status": {"in": ["FOR_SALE", "TAKE_OVER"]},
-            "category": {"in": ["HOUSE", "APARTMENT"]},
-            "placeId": {"in": list(self.ANTWERP_PLACE_IDS)},
-        }
+        """Sale search for Antwerp in the readable filter form Zimmo redirects its own searches
+        to. Only this form paginates: `&page=N` works here, while the base64 `search=` form
+        returned the first 21 results for every page."""
+        params = [("category", "HOUSE,APARTMENT"), ("placeId", ",".join(map(str, self.ANTWERP_PLACE_IDS)))]
         if max_price:
-            search["price"] = {"range": {"max": int(max_price)}, "unknown": True}
+            params.insert(0, ("price", str(int(max_price))))
         if min_surface:
-            search["floorspaceSurface"] = {"range": {"min": int(min_surface)}, "unknown": True}
+            params.insert(len(params) - 2, ("floorspaceSurface", f"{int(min_surface)}-"))
         labels = [label for score in (epc_scores or [])
                   for label in self.EPC_LABELS.get(str(score).replace("BE-", "").strip().upper(), [])]
         if labels:
-            search["energyLabel"] = {"in": labels, "unknown": True}
-        encoded = base64.b64encode(json.dumps({"filter": search}, separators=(",", ":")).encode()).decode()
-        return f"https://www.zimmo.be/nl/zoeken/?search={encoded}"
+            params.insert(len(params) - 2, ("energyLabel", ",".join(labels)))
+        return "https://www.zimmo.be/nl/zoek/te-koop/filter?" + "&".join(f"{key}={value}" for key, value in params)
 
     def scrape_with_filters(self, min_price: Optional[int] = None, max_price: Optional[int] = None, min_surface: Optional[int] = None,
                           epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None, 
@@ -185,7 +180,7 @@ class ZimmoScraper(BasePropertyScraper):
                     page_url = search_url
                 else:
                     separator = '&' if '?' in search_url else '?'
-                    page_url = f"{search_url}{separator}p={page}"
+                    page_url = f"{search_url}{separator}page={page}"
                 
                 print(f"   URL: {page_url}")
                 driver.get(page_url)
