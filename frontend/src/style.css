@@ -1347,13 +1347,16 @@ html.theme-vlaams .search-input:focus { border-color: var(--gold); box-shadow: 0
 }
 
 /* ── Scrollbar ── */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--field-line); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-3); }
+html { --scrollbar-thumb: var(--field-line); --scrollbar-track: transparent; scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
+.sidebar { --scrollbar-thumb: #8F3A68; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
 
-.sidebar::-webkit-scrollbar-thumb { background: #8F3A68; }
-.sidebar::-webkit-scrollbar-thumb:hover { background: #B02A6F; }
+/* Legacy fallback for browsers without scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  html { scrollbar-width: auto; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+}
 
 /* ── Collapsible sidebar ── */
 .sidebar.collapsed { width: 48px; min-width: 48px; overflow: hidden; }
@@ -1436,7 +1439,7 @@ html.theme-vlaams body, html.theme-vlaams #app { background: #0F0F0F; color: #E8
 
 /* Sidebar */
 html.theme-vlaams .sidebar { background: #111111; }
-html.theme-vlaams .sidebar::-webkit-scrollbar-thumb { background: #333; }
+html.theme-vlaams .sidebar { --scrollbar-thumb: #333; }
 html.theme-vlaams .sidebar-header { border-bottom-color: rgba(245,196,0,0.15); }
 html.theme-vlaams .sidebar-title { color: var(--gold); letter-spacing: 0.04em; }
 html.theme-vlaams .sidebar-subtitle { color: rgba(245,196,0,0.55); }
@@ -1650,8 +1653,7 @@ html.theme-vlaams .sidebar-theme-btn:hover { opacity: 1; border-color: rgba(245,
 html.theme-vlaams .sidebar-theme-btn.active { opacity: 1; background: var(--gold); border-color: var(--gold); box-shadow: 0 0 18px rgba(245,196,0,0.7), 0 0 36px rgba(245,196,0,0.35); }
 
 /* Scrollbars */
-html.theme-vlaams ::-webkit-scrollbar-thumb { background: #333; }
-html.theme-vlaams ::-webkit-scrollbar-thumb:hover { background: #444; }
+html.theme-vlaams { --scrollbar-thumb: #333; }
 
 /* ── Mobile menu button (hidden on desktop) ── */
 .mobile-menu-btn { display: none; }
