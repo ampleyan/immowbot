@@ -325,3 +325,14 @@ html.theme-vlaams .card-address, html.theme-vlaams .card-price { color: var(--in
 .filter-shell > .status-wrap .status-panel { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; flex-wrap: wrap; }
 .filter-shell > .status-wrap summary { font-size: .8rem; font-weight: 600; cursor: pointer; }
 @media (max-width: 720px) { .mobile-review-hint { display: none; } .filter-shell { padding: var(--space-1); } .filter-shell > .toolbar { margin-left: 0; flex: 1 0 100%; justify-content: space-between; } }
+
+/* Tablet widths: the action row is too wide to share a row with badges, so stack them */
+@media (min-width: 721px) and (max-width: 1279px), (min-width: 721px) and (pointer: coarse) {
+  .cards-grid .card .card-badges, .cards-grid .card .card-actions { grid-column: 3 / -1; }
+  .cards-grid .card.no-select .card-badges, .cards-grid .card.no-select .card-actions { grid-column: 2 / -1; }
+  .cards-grid .card .card-actions { order: 6; justify-self: start; flex-wrap: wrap; }
+  .cards-grid .card .card-inner { grid-template-columns: 20px 180px minmax(0, 1fr) 0; }
+  .cards-grid .card.no-select .card-inner { grid-template-columns: 180px minmax(0, 1fr) 0; }
+  .cards-grid .card .card-img { width: 180px; height: 8rem; }
+}
+.cards-grid .card .card-badges { display: flex; flex-wrap: wrap; gap: .3rem; min-width: 0; }
