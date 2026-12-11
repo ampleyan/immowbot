@@ -270,9 +270,9 @@ html.theme-vlaams .tabs .rent-tab:hover { background: #403415; }
   transition: background 0.12s, color 0.12s;
 }
 .checkbox-group label:hover { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.9); }
-.checkbox-group input[type="checkbox"] { accent-color: #F472B6; width: 11px; height: 11px; }
+.checkbox-group input[type="checkbox"] { accent-color: #6D1D3A; width: 11px; height: 11px; }
 .checkbox-inline { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: rgba(255,255,255,0.6); cursor: pointer; margin-bottom: 0.5rem; }
-.checkbox-inline input[type="checkbox"] { accent-color: #F472B6; width: 11px; height: 11px; }
+.checkbox-inline input[type="checkbox"] { accent-color: #6D1D3A; width: 11px; height: 11px; }
 
 /* ── Buttons ── */
 .btn {

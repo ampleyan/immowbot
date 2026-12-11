@@ -35,7 +35,7 @@ code, .card-id, .mono, .last-synced { font-family: var(--font-mono); }
 .mobile-brand::after { content: none; }
 .primary-nav { display: flex; align-items: center; gap: .75rem; margin-inline-end: auto; }
 .mobile-brand { text-decoration: none; }
-.workspace-switcher { padding: 4px; gap: 4px; background: var(--surface-low); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.workspace-switcher { padding: 4px; gap: 4px; background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-md); }
 .workspace-link { min-width: 0; background: transparent; color: var(--text-1b); border-radius: var(--radius-sm); padding: .3rem .85rem; min-height: 36px; transition: background var(--ease-state), color var(--ease-state); }
 .workspace-link:hover { color: var(--ink); }
 .workspace-link.is-selected { background: var(--primary); color: #fff; }
@@ -208,3 +208,62 @@ code, .card-id, .mono, .last-synced { font-family: var(--font-mono); }
   .manage-tabs .status-option { text-align: start; padding-inline: .85rem; }
 }
 @media (max-width: 720px) { .alerts-view-title { font-size: 1.75rem; } }
+
+/* Home (Today): display heading, KPI-style cards on tonal surfaces */
+.today .today-header h1 { font-size: 2.5rem; line-height: 1.1; color: var(--ink); }
+.today .today-run { background: var(--surface); border-color: var(--line); font-size: .8rem; }
+.today .today-run.running { background: var(--good-bg); border-color: transparent; color: var(--good); }
+.today .today-alerts { background: var(--primary); border-radius: var(--radius-lg); }
+.today .today-alerts-link { background: var(--primary-container); border: 1px solid rgba(255,255,255,.25); }
+.today .today-panel { border-radius: var(--radius-lg); background: var(--surface); }
+.today .today-panel h2 { font-family: var(--font-display); font-size: 1.35rem; font-weight: 600; }
+.today .today-panel a { color: var(--primary); }
+.today .today-new { background: var(--surface-low); border: 1px solid var(--line); }
+.today .today-new-count, .today .today-links strong { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+.today .today-schedule, .today .today-last { font-size: .85rem; }
+@media (max-width: 720px) { .today .today-header h1 { font-size: 1.75rem; } }
+
+/* Listing card: 3 zones (photo and score | facts | actions) and inline Details */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); transition: border-color var(--ease-state); }
+.card:hover { border-color: var(--outline, #867276); }
+.card.selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.card-price { font-family: var(--font-display); font-size: 1.6rem; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.card-address { color: var(--primary); }
+.card-details-toggle { appearance: none; display: inline-flex; align-items: center; gap: .3rem; margin-top: .25rem; padding: .25rem .6rem; min-height: 32px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--text-1b); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; transition: background var(--ease-state), color var(--ease-state); }
+.card-details-toggle:hover { background: var(--surface-low); color: var(--primary); }
+.card-id.meta-open { display: grid; gap: .2rem; margin-top: .4rem; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-low); font-size: .75rem; }
+.card-id.meta-open .card-meta-extra { display: block; }
+.pill, .pill-epc { border-radius: 999px; font-weight: 600; }
+.pill-neutral { background: var(--secondary-container); color: var(--primary); }
+.pill-green, .pill-benefit { background: var(--good-bg); color: var(--good); }
+.pill-red { background: var(--bad-bg); color: #93000A; }
+@media (pointer: coarse) { .card-details-toggle { min-height: 44px; } }
+
+/* Search settings dialog */
+:root { accent-color: var(--primary); }
+.settings-dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); }
+.settings-dialog::backdrop { background: rgba(34, 25, 27, .42); }
+.settings-dialog h2, .settings-dialog legend, .settings-dialog h3 { font-family: var(--font-display); font-weight: 600; color: var(--ink); }
+.settings-dialog input:not([type="checkbox"]):not([type="radio"]), .settings-dialog select, .settings-dialog textarea { background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.settings-dialog input:focus-visible, .settings-dialog select:focus-visible, .settings-dialog textarea:focus-visible { outline: 2px solid var(--primary-container); outline-offset: 1px; }
+.settings-dialog [role="tab"] { color: var(--text-1b); font-weight: 600; border-bottom: 2px solid transparent; transition: color var(--ease-state), border-color var(--ease-state); }
+.settings-dialog [role="tab"][aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); }
+.settings-dialog [role="tablist"] { overflow-x: auto; flex-wrap: nowrap; }
+.settings-dialog [role="tab"] { white-space: nowrap; }
+
+/* Vlaams (dark) theme keeps its own palette: remap the tokens, not each rule */
+html.theme-vlaams {
+  --ink: #E8E8E8; --text-1: #d6d6d6; --text-1b: #c2c2c2; --text-2: #a8a8a8; --text-3: #8a8a8a;
+  --canvas: #0F0F0F; --surface: #1A1A1A; --surface-low: #222222; --surface-mid: #2a2a2a;
+  --line: rgba(255, 255, 255, .14); --field-line: rgba(255, 255, 255, .18);
+  --accent: #F5C400; --burgundy: #F5C400; --primary: #F5C400; --primary-container: #DFB200;
+  --secondary-container: #302713; --good: #95D699; --good-bg: #004619; --bad: #FFB4AB; --bad-bg: #93000A;
+}
+html.theme-vlaams .count-badge, html.theme-vlaams .alerts-view-count, html.theme-vlaams .workspace-link.is-selected, html.theme-vlaams .account-initial, html.theme-vlaams .btn-primary, html.theme-vlaams .detail-tabs button[aria-selected="true"] { color: #171300; }
+html.theme-vlaams .detail-tabs button[aria-selected="true"] { color: var(--primary); }
+html.theme-vlaams .map-style-toggle button.active, html.theme-vlaams .today .today-alerts { color: #171300; }
+html.theme-vlaams .today .today-alerts-text span { color: rgba(23, 19, 0, .75); }
+html.theme-vlaams .today .today-alerts-link { background: #171300; color: var(--primary); }
+html.theme-vlaams .mobile-brand::before { color: #171300; }
+html.theme-vlaams .bottom-nav a[aria-current="page"] { color: var(--primary); }
+html.theme-vlaams .card-address, html.theme-vlaams .card-price { color: var(--ink); }
