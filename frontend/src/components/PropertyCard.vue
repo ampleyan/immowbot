@@ -176,7 +176,6 @@ function specs(l) {
   if (l.surface_area) parts.push(`${Math.round(l.surface_area)} m²`)
   const floor = (l.all_property_details || {})['Floor']
   if (floor != null) parts.push(`floor ${floor}`)
-  if (l.postcode) parts.push(l.postcode)
   return parts.join(' · ') || '—'
 }
 
@@ -259,10 +258,10 @@ function followUpAlert(l) {
         </div>
         <div class="card-specs">{{ specs(listing) }}</div>
         <button class="card-address card-open-detail" type="button" :data-listing-url="listing.url" :aria-label="`View details for ${formatListingAddress(listing)}`" @click.stop="emit('toggle-detail')">{{ formatListingAddress(listing) }}</button>
-        <div class="card-id">
-          <span v-if="listing.source_listing_id">ID: {{ listing.source_listing_id }}</span>
-          <span v-if="formatListingDate(listing.source_created_at)" class="card-scraped-at">Ad {{ formatListingDate(listing.source_created_at) }}</span>
-          <span v-if="formatListingDate(listing._first_seen_at)" class="card-scraped-at">Scraped {{ formatListingDate(listing._first_seen_at) }}</span>
+        <div class="card-id" :title="[listing.source_listing_id && `ID ${listing.source_listing_id}`, formatListingDate(listing.source_created_at) && `Ad ${formatListingDate(listing.source_created_at)}`, formatListingDate(listing._first_seen_at) && `Scraped ${formatListingDate(listing._first_seen_at)}`].filter(Boolean).join(' · ')">
+          <span v-if="listing.source_listing_id" class="card-meta-extra">ID: {{ listing.source_listing_id }}</span>
+          <span v-if="formatListingDate(listing.source_created_at)" class="card-scraped-at card-meta-extra">Ad {{ formatListingDate(listing.source_created_at) }}</span>
+          <span v-if="formatListingDate(listing._first_seen_at)" class="card-scraped-at card-meta-extra">Scraped {{ formatListingDate(listing._first_seen_at) }}</span>
           <span v-if="listingAge(listing)" class="card-scraped-at">{{ listingAge(listing).label }} {{ listingAge(listing).days }} {{ listingAge(listing).days === 1 ? 'day' : 'days' }}</span>
           <span v-if="fmtUpdatedAt(listing._last_updated_at)" class="card-scraped-at">{{ fmtUpdatedAt(listing._last_updated_at) }}</span>
         </div>

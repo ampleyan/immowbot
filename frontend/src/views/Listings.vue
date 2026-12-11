@@ -351,20 +351,7 @@ function handleKeyboard(event) {
     <ScrapeProgress v-if="!rental && collectionState.transaction !== 'rent'" :state="collectionState" @cancel="api.cancelRun" />
     <div v-if="listingsError" class="data-error" role="alert"><span>{{ listingsError }}</span><button class="btn btn-secondary btn-sm" type="button" @click="loadListings">Retry</button></div>
     <div v-else-if="lastLoadedAt" class="last-updated">Last updated {{ lastLoadedAt.toLocaleTimeString() }}</div>
-    <div v-if="!rental" class="metrics">
-      <div class="metric-card">
-        <div class="metric-label">In store</div>
-        <div class="metric-value">{{ listings.length }}</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">Matching</div>
-        <div class="metric-value">{{ review.passing.length }}</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">Excluded</div>
-        <div class="metric-value">{{ review.excluded.length }}</div>
-      </div>
-    </div>
+    <p v-if="!rental" class="count-line"><strong>{{ review.passing.length }}</strong> matching · {{ review.excluded.length }} excluded · {{ listings.length }} stored</p>
 
     <LoadingSpinner v-if="listingsLoading && !listings.length" label="Loading listings" />
     <div v-if="!listings.length && !listingsLoading && !listingsError" class="empty">{{ rental ? (collectionState.alive ? 'Matching rentals will appear here as they are saved.' : 'No rentals yet. Choose Run search above, or open Search settings to set filters first.') : 'No listings yet. Open Search settings and choose Save and run search.' }}</div>
@@ -515,11 +502,14 @@ function handleKeyboard(event) {
         <div class="follow-up-header"><strong>Follow-ups</strong><span>{{ review.followUps.length }} open</span></div>
         <div class="follow-up-list">
           <button v-for="item in review.followUps" :key="item.url" :class="['follow-up-item', { overdue: item._workflow.next_follow_up_date < today }]" type="button" @click="toggleDetail(item.url)">
-            <span><strong>{{ item.postcode || item.property_type || 'Property' }}</strong> · {{ item._workflow.status }}</span>
+            <span><strong>{{ formatListingAddress(item) || item.postcode || item.property_type || 'Property' }}</strong> · {{ item._workflow.status }}</span>
             <span>{{ followUpLabel(item._workflow.next_follow_up_date) }}</span>
           </button>
         </div>
-        <FollowUpCalendar :listings="review.followUps" @select="toggleDetail" />
+        <details class="follow-up-calendar">
+          <summary>Show calendar</summary>
+          <FollowUpCalendar :listings="review.followUps" @select="toggleDetail" />
+        </details>
       </div>
 
       <div class="toolbar">
