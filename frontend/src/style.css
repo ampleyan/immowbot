@@ -1727,6 +1727,7 @@ html.theme-vlaams ::-webkit-scrollbar-thumb:hover { background: #444; }
   .listing-map { height: 280px; }
   .map-section-meta { text-align: right; max-width: 12rem; }
   .detail-panel { grid-template-columns: 1fr; gap: 1rem; padding: 1rem; }
+  .detail-panel > div:nth-child(2) { order: -1; }
   .detail-facts { grid-template-columns: 1fr; }
   .card-inner { grid-template-columns: 20px 78px 1fr; gap: 9px; padding: 0.55rem; }
   .card-desc { grid-column: 2 / -1; }
