@@ -8,6 +8,7 @@ const props = defineProps(['listing', 'isSaving', 'isChecked', 'showSelect', 'se
 const emit = defineEmits(['toggle-select', 'toggle-detail', 'toggle-save', 'quick-status', 'reject', 'updated', 'contact'])
 
 const currentImgIdx = ref(0)
+const descriptionExpanded = ref(false)
 
 function contactPhone(listing) {
   return listing._workflow?.agent_phone || listing.agent_phone || ''
@@ -166,7 +167,7 @@ function descriptionSnippet(listing) {
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return readable.length > 300 ? `${readable.slice(0, 300).trimEnd()}…` : readable
+  return readable
 }
 
 function specs(l) {
@@ -294,8 +295,15 @@ function followUpAlert(l) {
         </div>
       </div>
 
-      <div class="card-desc">
-        {{ descriptionSnippet(listing) }}
+      <div v-if="descriptionSnippet(listing)" :class="['card-desc', { expanded: descriptionExpanded }]">
+        <p>{{ descriptionSnippet(listing) }}</p>
+        <button
+          v-if="descriptionSnippet(listing).length > 180"
+          class="card-description-toggle"
+          type="button"
+          :aria-expanded="descriptionExpanded"
+          @click.stop="descriptionExpanded = !descriptionExpanded"
+        >{{ descriptionExpanded ? 'Show less' : 'Read description' }}</button>
       </div>
 
       <div class="card-actions">
