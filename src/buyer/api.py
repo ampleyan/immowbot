@@ -1137,8 +1137,10 @@ def _last_run_summary(store, user_id, transaction, search_id, config):
     new_matches = None
     if run["status"] in ("ok", "partial"):
         new_matches = len(automation.matching_new_listings(store, user_id, run["id"], transaction, config))
-    finished = run["completed_at"] or run["started_at"]
-    return {"status": run["status"], "finished_at": finished.isoformat() if finished else None, "new_matches": new_matches}
+    finished = run["completed_at"] or run["started_at"]  # ISO text from to_dict, or a datetime
+    if hasattr(finished, "isoformat"):
+        finished = finished.isoformat()
+    return {"status": run["status"], "finished_at": finished or None, "new_matches": new_matches}
 
 
 @app.get("/api/today")
