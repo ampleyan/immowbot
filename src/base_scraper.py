@@ -1,12 +1,17 @@
 """
 Base scraper interface for Belgian real estate websites.
 """
+import threading
 import time
 from abc import ABC, abstractmethod
 from typing import List, Dict, Optional, Any
 import json
 import os
 from datetime import datetime
+
+
+# Chrome drivers patch and launch a shared binary; portals scraping in parallel start them one at a time.
+DRIVER_START_LOCK = threading.RLock()
 
 
 SOURCE_DATE_KEYS = {
@@ -215,6 +220,10 @@ class BasePropertyScraper(ABC):
     #         raise
 
     def _setup_chrome_driver(self) -> webdriver.Chrome:
+        with DRIVER_START_LOCK:
+            return self._start_chrome_driver()
+
+    def _start_chrome_driver(self) -> webdriver.Chrome:
         """Set up Chrome WebDriver with enhanced anti-detection options."""
         chrome_options = Options()
         chrome_binary = os.getenv("CHROME_BIN")

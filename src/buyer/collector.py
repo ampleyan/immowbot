@@ -1,3 +1,7 @@
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
 from src.buyer.property_store import PropertyStore
 from src.buyer.listing_filter import passes_hard_filters
 from src.antwerp import is_antwerp_postcode
@@ -94,7 +98,60 @@ def _translate_scraped(store, scraped, on_progress=None):
         on_progress(len(scraped), len(scraped), "")
 
 
-def run_collection(store, search_id, scraper_manager, on_progress=None, should_cancel=None, batch_size=5, on_translate_progress=None):
+DEFAULT_PARALLEL_PORTALS = 2
+
+
+def parallel_portal_count(requested=None):
+    """How many portals scrape at once: the argument, else IMMOWBOT_PARALLEL_PORTALS, else 2."""
+    value = requested if requested is not None else os.getenv("IMMOWBOT_PARALLEL_PORTALS")
+    try:
+        return max(1, int(value))
+    except (TypeError, ValueError):
+        return DEFAULT_PARALLEL_PORTALS
+
+
+class _LockedStore:
+    """Portals share one database connection, so each store call (and the transaction inside
+    it) runs on its own, never interleaved with another portal's."""
+
+    def __init__(self, store):
+        self._store = store
+        self._lock = threading.RLock()
+
+    def __getattr__(self, name):
+        attribute = getattr(self._store, name)
+        if not callable(attribute):
+            return attribute
+
+        def locked(*args, **kwargs):
+            with self._lock:
+                return attribute(*args, **kwargs)
+        return locked
+
+
+class _RunTally:
+    """Run-wide totals that every portal adds to."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.checked = self.saved = self.failed = 0
+        self.scraped = []
+
+    def add(self, checked=0, saved=0, failed=0, scraped=None):
+        with self._lock:
+            self.checked += checked
+            self.saved += saved
+            self.failed += failed
+            if scraped:
+                self.scraped.append(scraped)
+
+    def totals(self):
+        with self._lock:
+            return {"checked": self.checked, "saved": self.saved, "failed": self.failed}
+
+
+def run_collection(store, search_id, scraper_manager, on_progress=None, should_cancel=None, batch_size=5, on_translate_progress=None, parallel_portals=None):
+    store = _LockedStore(store)
     search = store.get_search(search_id)
     config = search["config"]
     transaction = "rent" if search.get("name") == RENT_SEARCH_NAME else "sale"
@@ -112,29 +169,31 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
     if scrape_mode == "delta":
         max_pages = 5
 
-    overall_ok = True
-    cancelled = False
-    checked = 0
-    saved_total = 0
-    failed_total = 0
     batch_size = max(1, int(batch_size))
-    scraped_this_run = []
+    tally = _RunTally()
 
-    for portal_index, portal in enumerate(portals, 1):
+    def report(portal_index, portal, **extra):
+        if on_progress:
+            on_progress({"phase": "scraping", "portal": portal, "portal_index": portal_index,
+                         "portal_total": len(portals), **tally.totals(), **extra})
+
+    def collect_portal(portal_index, portal):
+        """Scrape one portal and save what it finds. Returns "ok", "empty", "error" or
+        "cancelled". Everything it counts is its own except the shared tally."""
         if should_cancel and should_cancel():
-            cancelled = True
-            break
+            return "cancelled"
 
         pending = []
         seen_listing_ids = set()
         saved_for_portal = 0
         streamed = False
-        current_address = ""
-        current_id = ""
+        current = {"address": "", "id": ""}
+        checked_here = 0
 
         def flush():
-            nonlocal pending, saved_for_portal, saved_total, failed_total
-            for raw in pending:
+            nonlocal pending, saved_for_portal
+            batch, pending = pending, []
+            for raw in batch:
                 try:
                     if transaction == "rent" and not _is_rental_url(portal, raw.get("url") or ""):
                         continue
@@ -156,46 +215,37 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
                         else:
                             canonical["description_english"] = ""
                     store.save_listing(run_id, canonical)
-                    scraped_this_run.append((canonical["source"], str(canonical["source_listing_id"])))
+                    tally.add(saved=1, scraped=(canonical["source"], str(canonical["source_listing_id"])))
                     saved_for_portal += 1
-                    saved_total += 1
                 except ValueError as e:
-                    failed_total += 1
+                    tally.add(failed=1)
                     print(f"[collector] drop {portal} {raw.get('source_listing_id') or raw.get('id') or '?'}: {e}")
-            pending = []
-            if on_progress:
-                on_progress({"phase": "scraping", "portal": portal, "portal_index": portal_index, "portal_total": len(portals), "current_address": current_address, "current_id": current_id, "checked": checked, "saved": saved_total, "failed": failed_total})
+            report(portal_index, portal, current_address=current["address"], current_id=current["id"])
 
         def on_listing(raw):
-            nonlocal streamed, current_address, current_id
+            nonlocal streamed
             streamed = True
             pending.append(raw)
-            current_address = raw.get("address") or raw.get("location") or raw.get("name") or ""
-            current_id = raw.get("source_listing_id") or raw.get("id") or ""
+            current["address"] = raw.get("address") or raw.get("location") or raw.get("name") or ""
+            current["id"] = raw.get("source_listing_id") or raw.get("id") or ""
 
         def on_checked():
-            nonlocal checked, streamed
+            nonlocal streamed, checked_here
             streamed = True
-            checked += 1
-            if checked % batch_size == 0 or (transaction == "rent" and not saved_total and pending):
+            checked_here += 1
+            tally.add(checked=1)
+            if checked_here % batch_size == 0 or (transaction == "rent" and not saved_for_portal and pending):
                 flush()
 
-        if on_progress:
-            on_progress({
-                "phase": "scraping", "portal": portal, "portal_index": portal_index,
-                "portal_total": len(portals), "current_address": "", "current_id": "", "error": None,
-                "checked": checked, "saved": saved_total, "failed": failed_total,
-            })
+        report(portal_index, portal, current_address="", current_id="", error=None)
 
         try:
             previous_listings = store.previous_run_listings(search_id, portal) if scrape_mode == "delta" else []
             try:
                 scraper = scraper_manager.get_scraper(portal)
+                scraper.existing_properties.clear()
                 if scrape_mode == "delta":
-                    scraper.existing_properties.clear()
                     print(f"[collector] {portal}: delta mode, rechecking result listings for changes")
-                else:
-                    scraper.existing_properties.clear()
             except (AttributeError, ValueError):
                 pass
 
@@ -219,9 +269,8 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
             if pending:
                 flush()
             if should_cancel and should_cancel():
-                cancelled = True
                 store.record_source_result(run_id, portal, "cancelled", saved_for_portal)
-                break
+                return "cancelled"
             if scrape_mode == "delta":
                 for previous in previous_listings:
                     source_listing_id = str(previous["source_listing_id"])
@@ -237,22 +286,37 @@ def run_collection(store, search_id, scraper_manager, on_progress=None, should_c
             if saved_for_portal == 0:
                 # A portal that finishes without saving anything has usually changed its pages or
                 # blocked us. Mark the run partial instead of reporting a silent success.
-                overall_ok = False
                 store.record_source_result(run_id, portal, EMPTY_SOURCE_STATUS, 0, EMPTY_SOURCE_MESSAGE)
-            else:
-                store.record_source_result(run_id, portal, "ok", saved_for_portal)
+                return "empty"
+            store.record_source_result(run_id, portal, "ok", saved_for_portal)
+            return "ok"
         except Exception as exc:
-            overall_ok = False
-            failed_total += 1
+            tally.add(failed=1)
             store.record_source_result(run_id, portal, "error", saved_for_portal, str(exc))
-            if on_progress:
-                on_progress({"phase": "scraping", "portal": portal, "portal_index": portal_index, "portal_total": len(portals), "checked": checked, "saved": saved_total, "failed": failed_total, "error": str(exc)})
+            report(portal_index, portal, error=str(exc))
+            return "error"
+
+    indexed_portals = list(enumerate(portals, 1))
+    workers = min(parallel_portal_count(parallel_portals), max(1, len(indexed_portals)))
+    if workers == 1:
+        outcomes = []
+        for portal_index, portal in indexed_portals:
+            outcome = collect_portal(portal_index, portal)
+            outcomes.append(outcome)
+            if outcome == "cancelled":
+                break
+    else:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="portal") as pool:
+            outcomes = list(pool.map(lambda item: collect_portal(*item), indexed_portals))
+
+    cancelled = "cancelled" in outcomes
+    overall_ok = all(outcome == "ok" for outcome in outcomes if outcome != "cancelled")
 
     if cancelled:
         store.finish_run(run_id, "cancelled")
     else:
         if config.get("translate_to_english", True):
-            _translate_scraped(store, scraped_this_run, on_progress=on_translate_progress)
+            _translate_scraped(store, tally.scraped, on_progress=on_translate_progress)
         store.finish_run(run_id, "ok" if overall_ok else "partial")
     return run_id
 

@@ -13,7 +13,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
 from bs4 import BeautifulSoup
 
-from ..base_scraper import BasePropertyScraper, _source_created_at, _source_updated_at
+from ..base_scraper import BasePropertyScraper, DRIVER_START_LOCK, _source_created_at, _source_updated_at
 from ..translator import PropertyTranslator
 import requests
 
@@ -67,6 +67,10 @@ class ImmowebScraper(BasePropertyScraper):
             return False
 
     def _setup_chrome_driver(self):
+        with DRIVER_START_LOCK:
+            return self._start_undetected_driver()
+
+    def _start_undetected_driver(self):
         if _UC_AVAILABLE and platform.machine().lower() not in {"aarch64", "arm64", "armv7l"}:
             chrome_version = self._detect_chrome_version()
             try:
