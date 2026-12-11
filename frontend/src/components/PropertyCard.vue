@@ -67,16 +67,22 @@ const rating = ref(props.listing._workflow?.rating || 0)
 const hoverRating = ref(0)
 const ratingSaving = ref(false)
 const ratingJustSaved = ref(false)
+const saveError = ref('')
 
 async function setRating(n) {
+  const previous = rating.value
   rating.value = rating.value === n ? 0 : n
   ratingSaving.value = true
+  saveError.value = ''
   try {
     await api.saveWorkflow(props.listing.source, props.listing.source_listing_id, { ...(props.listing._workflow || {}), rating: rating.value || null })
     ratingJustSaved.value = true
     setTimeout(() => { ratingJustSaved.value = false }, 900)
     emit('updated')
-  } catch {}
+  } catch {
+    rating.value = previous
+    saveError.value = "Couldn't save the rating. Try again."
+  }
   ratingSaving.value = false
 }
 
@@ -96,9 +102,12 @@ function scheduleNoteSave() {
   clearTimeout(noteSaveTimer)
   noteSaveTimer = setTimeout(async () => {
     try {
+      saveError.value = ''
       await api.saveNote(props.listing.source, props.listing.source_listing_id, note.value)
       emit('updated')
-    } catch {}
+    } catch {
+      saveError.value = "Couldn't save the note. Try again."
+    }
   }, 800)
 }
 
@@ -329,6 +338,7 @@ function followUpAlert(l) {
         <div :class="['card-rating', { 'is-saving': ratingSaving }]" role="group" aria-label="Rate this property" @click.stop @mouseleave="hoverRating = 0">
           <button v-for="n in 5" :key="n" :class="['rating-star', { filled: n <= (hoverRating || rating) }]" type="button" @mouseenter="hoverRating = n" @click.stop="setRating(n)" :aria-label="`Rate ${n} out of 5 stars`" :aria-pressed="rating === n" :title="`${n} star${n > 1 ? 's' : ''}`">{{ n <= (hoverRating || rating) ? '★' : '☆' }}</button>
           <span v-if="ratingJustSaved" class="card-rating-saved-badge">✓</span>
+          <span v-if="saveError" class="card-save-error" role="alert">{{ saveError }}</span>
         </div>
       </div>
     </div>

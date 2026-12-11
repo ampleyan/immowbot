@@ -2116,3 +2116,6 @@ html.theme-vlaams .home-search-choices a { background:#231f15; border-color:#726
   .filter-clear, .active-chip, .status-export-btn { min-height: 44px; display: inline-flex; align-items: center; }
   .status-option, .triage-option { min-height: 44px; }
 }
+
+.card-save-error { color: var(--bad); font-size: 0.8rem; font-weight: 600; }
+.card-id span { min-width: 0; overflow-wrap: anywhere; }

@@ -140,11 +140,15 @@ onMounted(load)
             <h2>{{ panel.name }}</h2>
             <RouterLink :to="panel.open">Open {{ panel.name.toLowerCase() }} listings</RouterLink>
           </header>
-          <RouterLink class="today-new" :to="panel.newTo">
+          <p v-if="!panel.workspace.active_count" class="today-empty-panel">
+            No {{ panel.name.toLowerCase() }} listings yet.
+            <RouterLink :to="panel.settings">Set up {{ panel.name }} search</RouterLink>
+          </p>
+          <RouterLink v-if="panel.workspace.active_count" class="today-new" :to="panel.newTo">
             <span class="today-new-count">{{ panel.workspace.new_count }}</span>
             <span>new in the last 24 hours<br /><small>{{ panel.workspace.active_count }} active in total</small></span>
           </RouterLink>
-          <ul class="today-links">
+          <ul v-if="panel.workspace.active_count" class="today-links">
             <li v-for="item in panel.links" :key="item.label">
               <RouterLink :to="item.to"><span>{{ item.label }}</span><strong>{{ item.count }}</strong></RouterLink>
             </li>
@@ -175,6 +179,7 @@ onMounted(load)
 .today-alerts-link { padding: .65rem 1rem; border-radius: var(--radius-sm); background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
 .today-alerts-link:hover { background: #D63384; }
 .today-alerts-link:focus-visible, .today a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.today-empty-panel { color: var(--text-2); font-size: .95rem; }
 .today-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .today-panel { display: grid; align-content: start; gap: .85rem; padding: 1.1rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .today-panel header { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
