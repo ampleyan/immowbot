@@ -159,6 +159,7 @@ function scoreBreakdown(listing) {
 }
 
 const scoreOpen = ref(false)
+const metaOpen = ref(false)
 function toggleScore(event) {
   event.stopPropagation()
   scoreOpen.value = !scoreOpen.value
@@ -267,13 +268,14 @@ function followUpAlert(l) {
         </div>
         <div class="card-specs">{{ specs(listing) }}</div>
         <button class="card-address card-open-detail" type="button" :data-listing-url="listing.url" :aria-label="`View details for ${formatListingAddress(listing)}`" @click.stop="emit('toggle-detail')">{{ formatListingAddress(listing) }}</button>
-        <div class="card-id" :title="[listing.source_listing_id && `ID ${listing.source_listing_id}`, formatListingDate(listing.source_created_at) && `Ad ${formatListingDate(listing.source_created_at)}`, formatListingDate(listing._first_seen_at) && `Scraped ${formatListingDate(listing._first_seen_at)}`].filter(Boolean).join(' · ')">
+        <div :class="['card-id', { 'meta-open': metaOpen }]" :title="[listing.source_listing_id && `ID ${listing.source_listing_id}`, formatListingDate(listing.source_created_at) && `Ad ${formatListingDate(listing.source_created_at)}`, formatListingDate(listing._first_seen_at) && `Scraped ${formatListingDate(listing._first_seen_at)}`].filter(Boolean).join(' · ')">
           <span v-if="listing.source_listing_id" class="card-meta-extra">ID: {{ listing.source_listing_id }}</span>
           <span v-if="formatListingDate(listing.source_created_at)" class="card-scraped-at card-meta-extra">Ad {{ formatListingDate(listing.source_created_at) }}</span>
           <span v-if="formatListingDate(listing._first_seen_at)" class="card-scraped-at card-meta-extra">Scraped {{ formatListingDate(listing._first_seen_at) }}</span>
           <span v-if="listingAge(listing)" class="card-scraped-at">{{ listingAge(listing).label }} {{ listingAge(listing).days }} {{ listingAge(listing).days === 1 ? 'day' : 'days' }}</span>
           <span v-if="fmtUpdatedAt(listing._last_updated_at)" class="card-scraped-at">{{ fmtUpdatedAt(listing._last_updated_at) }}</span>
         </div>
+        <button class="card-details-toggle" type="button" :aria-expanded="metaOpen" :aria-label="`${metaOpen ? 'Hide' : 'Show'} listing ID and scrape dates for ${formatListingAddress(listing)}`" @click.stop="metaOpen = !metaOpen">Details <span aria-hidden="true">{{ metaOpen ? '⌃' : '⌄' }}</span></button>
         <div v-if="scoreOpen && (scoreBreakdown(listing).up.length || scoreBreakdown(listing).down.length)" class="card-score-summary" aria-label="Why this score" @click.stop>
           <strong class="score-why-title">Why {{ scoreLabel(listing._score) }}</strong>
           <span v-for="component in scoreBreakdown(listing).up" :key="component.key" class="score-highlight-positive">{{ component.label }} {{ component.value }}</span>

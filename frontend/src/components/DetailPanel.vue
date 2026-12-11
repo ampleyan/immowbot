@@ -1,11 +1,22 @@
 <script setup>
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, inject, onMounted, watch, nextTick } from 'vue'
 import { api } from '../api.js'
 import { formatListingAddress, formatListingDate, listingAge } from '../views/listingUtils.js'
+import MapView from './MapView.vue'
 import { formatScorePoints, scoreBand, scoreComponentRows } from '../views/scorePresentation.js'
 
 const props = defineProps(['listing'])
 const emit = defineEmits(['updated'])
+
+// Overview shows facts, score and location; Pipeline & notes shows contact tracking.
+const detailTab = ref('overview')
+watch(() => props.listing?.url, () => { detailTab.value = 'overview' })
+const nearbyListings = inject('nearbyListings', null)
+const hasCoordinates = computed(() => Number.isFinite(Number(props.listing?.latitude)) && props.listing?.latitude !== null && props.listing?.latitude !== '' && Number.isFinite(Number(props.listing?.longitude)) && props.listing?.longitude !== null && props.listing?.longitude !== '')
+const mapListings = computed(() => {
+  const near = nearbyListings?.value || []
+  return near.some(item => item.url === props.listing.url) ? near : [props.listing, ...near]
+})
 
 const EPC_COLORS = {
   'A++': '#006B3C', 'A+': '#006B3C', 'A': '#006B3C',
@@ -317,8 +328,12 @@ function interactionDate(value) {
 </script>
 
 <template>
-  <div class="detail-panel">
+  <div class="detail-panel" :data-tab="detailTab">
     <div>
+      <div class="detail-tabs" role="tablist" aria-label="Listing detail sections">
+        <button id="detail-tab-overview" type="button" role="tab" :aria-selected="detailTab === 'overview'" aria-controls="detail-tabpanel" :tabindex="detailTab === 'overview' ? 0 : -1" @click="detailTab = 'overview'">Overview</button>
+        <button id="detail-tab-pipeline" type="button" role="tab" :aria-selected="detailTab === 'pipeline'" aria-controls="detail-tabpanel" :tabindex="detailTab === 'pipeline' ? 0 : -1" @click="detailTab = 'pipeline'">Pipeline &amp; notes</button>
+      </div>
       <div class="detail-header">
         <div>
           <div class="detail-kicker">Property details</div>
@@ -516,6 +531,15 @@ function interactionDate(value) {
           <td>{{ v }}</td>
         </tr>
       </table>
+
+      <section v-if="detailTab === 'overview' && hasCoordinates" class="location-card" aria-label="Location on map">
+        <header class="location-card-head">
+          <h3>Location on map</h3>
+          <span>{{ [listing.postcode, listing.city].filter(Boolean).join(' ') }}</span>
+          <a :href="mapsUrl" target="_blank" rel="noopener">Open full map ↗</a>
+        </header>
+        <MapView :listings="mapListings" :focus-url="listing.url" compact quiet />
+      </section>
 
       <div v-if="listing.description_english || listing.description" class="detail-desc">
         {{ descriptionText(listing) }}

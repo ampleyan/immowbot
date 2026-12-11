@@ -25,6 +25,11 @@ watch(() => [props.initialSection, props.isAdmin], ([initialSection, isAdmin]) =
 
 <template>
   <div class="manage-view">
+    <header class="page-head">
+      <h1>Manage</h1>
+      <span class="page-head-note">Duplicate resolution, notification channels and account settings.</span>
+    </header>
+    <div class="manage-layout">
     <div class="manage-tabs status-panel" role="tablist" aria-label="Manage sections">
       <button
         class="status-option"
@@ -61,9 +66,12 @@ watch(() => [props.initialSection, props.isAdmin], ([initialSection, isAdmin]) =
         @click="section = 'users'"
       >Users</button>
     </div>
+    <div class="manage-content">
     <Duplicates v-if="section === 'tools'" :collection-state="collectionState" />
     <NotificationSettings v-else-if="section === 'notifications'" />
     <Users v-else-if="isAdmin && section === 'users'" />
     <Settings v-else-if="isAdmin" />
+    </div>
+    </div>
   </div>
 </template>

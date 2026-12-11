@@ -44,6 +44,7 @@ const props = defineProps({
   focusUrl: { type: String, default: null },
   onlyFocused: { type: Boolean, default: false },
   compact: { type: Boolean, default: false },
+  quiet: { type: Boolean, default: false },
 })
 const emit = defineEmits(['select', 'bounds-change'])
 
@@ -257,7 +258,7 @@ function renderMarkers() {
   drawMarkers()
   if (focusedMarker) {
     map.setView(focusedMarker.getLatLng(), Math.max(map.getZoom(), 14), { animate: true })
-    focusedMarker.openPopup()
+    if (!props.quiet) focusedMarker.openPopup()
   }
 }
 

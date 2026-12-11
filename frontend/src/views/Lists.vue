@@ -144,12 +144,13 @@ async function deleteList(listId) {
       <span>{{ loadError }}</span>
       <button type="button" class="btn btn-secondary btn-sm" @click="load">Try again</button>
     </div>
-    <div v-if="sectionKeys.length" class="list-controls">
-      <span>{{ sectionKeys.length }} {{ sectionKeys.length === 1 ? 'list' : 'lists' }}</span>
-      <button type="button" class="btn btn-ghost btn-sm" @click="toggleAll">
+    <header class="page-head">
+      <h1>Saved lists</h1>
+      <span class="page-head-note">{{ sectionKeys.length }} smart &amp; custom {{ sectionKeys.length === 1 ? 'list' : 'lists' }}</span>
+      <button v-if="sectionKeys.length" type="button" class="btn btn-secondary btn-sm page-head-action" @click="toggleAll">
         {{ allExpanded ? 'Collapse all' : 'Expand all' }}
       </button>
-    </div>
+    </header>
     <div v-if="smartLists.length" class="smart-lists-section">
       <h3>Smart lists</h3>
       <div v-for="lst in smartLists" :key="lst.id" class="list-item smart-list-item">
@@ -177,11 +178,12 @@ async function deleteList(listId) {
       </div>
     </div>
     <div class="create-list-row">
-      <input v-model="newName" type="text" placeholder="New list name…" @keyup.enter="createList" />
-      <button class="btn btn-primary" @click="createList">Create</button>
+      <label class="visually-hidden" for="new-list-name">New list name</label>
+      <input id="new-list-name" v-model="newName" type="text" placeholder="New custom list name…" @keyup.enter="createList" />
+      <button class="btn btn-primary" @click="createList">New custom list</button>
     </div>
 
-    <div v-if="!lists.length && !loadError" class="empty">No lists yet. Use Lists on a property to save it.</div>
+    <div v-if="!lists.length && !loadError" class="empty">You have no custom lists yet. Use “Lists” on a property card to save it, or create a list above.</div>
 
     <div v-for="lst in lists" :key="lst.id" class="list-item">
       <ListSectionHeader :name="lst.name" :count="lst.item_count" :open="expanded.has(lst.id)" :controls-id="'list-' + lst.id" @toggle="toggle(lst.id)" />

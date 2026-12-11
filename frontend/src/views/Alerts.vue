@@ -51,7 +51,7 @@ onMounted(load)
 <template>
   <div class="alerts-view">
     <div class="alerts-view-header">
-      <h2 class="alerts-view-title">New matches <span v-if="listings.length" class="alerts-view-count">{{ listings.length }}</span></h2>
+      <h1 class="alerts-view-title">New matches <span v-if="listings.length" class="alerts-view-count">{{ listings.length }}</span></h1>
       <button class="btn btn-secondary btn-sm" :disabled="loading || !listings.length" @click="clearAll">Clear all</button>
     </div>
     <div v-if="actionError" class="data-error" role="alert">{{ actionError }}</div>

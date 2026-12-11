@@ -172,19 +172,19 @@ onMounted(load)
 .today-run-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--text-3); }
 .running .today-run-dot { background: #10b981; }
 .today-loading { color: var(--text-2); }
-.today-alerts { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; padding: 1.1rem 1.4rem; margin-bottom: 1rem; background: #4a102a; color: #fff; border-radius: var(--radius-lg); }
+.today-alerts { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; padding: 1.1rem 1.4rem; margin-bottom: 1rem; background: #500424; color: #fff; border-radius: var(--radius-lg); }
 .today-alerts-count { font-size: 3rem; font-weight: 700; line-height: 1; letter-spacing: -.03em; }
 .today-alerts-text { display: grid; gap: .15rem; }
 .today-alerts-text span { color: rgba(255,255,255,.78); }
 .today-alerts-link { padding: .65rem 1rem; border-radius: var(--radius-sm); background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
-.today-alerts-link:hover { background: #D63384; }
+.today-alerts-link:hover { background: #6D1D3A; }
 .today-alerts-link:focus-visible, .today a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .today-empty-panel { color: var(--text-2); font-size: .95rem; }
 .today-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .today-panel { display: grid; align-content: start; gap: .85rem; padding: 1.1rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .today-panel header { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
 .today-panel h2 { font-size: 1.2rem; }
-.today-panel a { color: #b02a6f; font-weight: 600; }
+.today-panel a { color: #6D1D3A; font-weight: 600; }
 .today-new { display: flex; align-items: center; gap: .9rem; padding: .8rem 1rem; border-radius: var(--radius-md); background: #FDECF4; color: var(--ink) !important; text-decoration: none; }
 .today-new small { color: var(--text-2); font-weight: 400; }
 .today-new-count { font-size: 2.4rem; font-weight: 700; line-height: 1; }

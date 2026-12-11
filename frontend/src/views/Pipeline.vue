@@ -18,9 +18,12 @@ const columns = computed(() => statuses.map(status => ({
   listings: listings.value.filter(listing => (listing._workflow?.status || 'New') === status),
 })))
 
+const showRejected = ref(false)
+const rejectedCount = computed(() => columns.value.find(column => column.status === 'Rejected')?.listings.length || 0)
+const visibleColumns = computed(() => columns.value.filter(column => showRejected.value || column.status !== 'Rejected'))
 const boardEmpty = computed(() => columns.value.every(column => !column.listings.length))
 const phoneStatus = ref('')
-const shownStatus = computed(() => phoneStatus.value || columns.value[0]?.status || '')
+const shownStatus = computed(() => visibleColumns.value.some(column => column.status === phoneStatus.value) ? phoneStatus.value : visibleColumns.value[0]?.status || '')
 const activeCount = computed(() => listings.value.filter(listing => ACTIVE_STATUSES.includes(listing._workflow?.status)).length)
 
 async function load() {
@@ -136,7 +139,10 @@ onMounted(load)
         <h1>{{ rental ? 'Rental pipeline' : 'Property pipeline' }}</h1>
         <p class="pipeline-summary">{{ activeCount }} active {{ activeCount === 1 ? 'property' : 'properties' }} in progress</p>
       </div>
-      <button class="btn btn-secondary" type="button" :disabled="loading" @click="load">{{ loading ? 'Refreshing…' : 'Refresh pipeline' }}</button>
+      <div class="pipeline-heading-actions">
+        <button class="btn btn-secondary" type="button" :aria-pressed="showRejected" @click="showRejected = !showRejected">{{ showRejected ? 'Hide rejected' : `Rejected (${rejectedCount})` }}</button>
+        <button class="btn btn-secondary" type="button" :disabled="loading" @click="load">{{ loading ? 'Refreshing…' : 'Refresh pipeline' }}</button>
+      </div>
     </div>
 
     <div v-if="error" class="data-error" role="alert">{{ error }}<button class="btn btn-ghost btn-sm" type="button" @click="load">Retry</button></div>
@@ -148,10 +154,10 @@ onMounted(load)
     </div>
     <template v-else>
     <div class="pipeline-phone-tabs" role="tablist" aria-label="Pipeline status">
-      <button v-for="column in columns" :key="column.status" type="button" role="tab" :aria-selected="shownStatus === column.status" :class="{ active: shownStatus === column.status }" @click="phoneStatus = column.status">{{ column.status }} <span>{{ column.listings.length }}</span></button>
+      <button v-for="column in visibleColumns" :key="column.status" type="button" role="tab" :aria-selected="shownStatus === column.status" :class="{ active: shownStatus === column.status }" @click="phoneStatus = column.status">{{ column.status }} <span>{{ column.listings.length }}</span></button>
     </div>
     <div class="pipeline-board" aria-label="Property pipeline board">
-      <article v-for="column in columns" :key="column.status" :class="['pipeline-column', { 'pipeline-column-offscreen': shownStatus !== column.status }]">
+      <article v-for="column in visibleColumns" :key="column.status" :class="['pipeline-column', { 'pipeline-column-offscreen': shownStatus !== column.status }]">
         <header class="pipeline-column-header">
           <div><h2>{{ column.status }}</h2><span>{{ column.listings.length }}</span></div>
           <div class="pipeline-column-rule" :class="`pipeline-rule-${column.status.toLowerCase().replaceAll(' ', '-')}`"></div>
