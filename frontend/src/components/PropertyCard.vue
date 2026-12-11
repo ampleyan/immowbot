@@ -307,15 +307,26 @@ function followUpAlert(l) {
       </div>
 
       <div class="card-actions">
-        <a v-if="contactPhone(listing)" class="card-action-btn btn-ghost" :href="`tel:${phoneHref(contactPhone(listing))}`" :aria-label="`Call ${contactPhone(listing)}`" title="Call" @click.stop>☎</a>
-        <a v-if="contactEmail(listing)" class="card-action-btn btn-ghost" :href="`mailto:${emailHref(contactEmail(listing))}`" :aria-label="`Email ${contactEmail(listing)}`" title="Email" @click.stop>✉</a>
-        <button v-if="!contactPhone(listing) && !contactEmail(listing)" class="card-action-btn btn-ghost" type="button" title="Add contact details" aria-label="Add contact details" @click.stop="emit('contact')">☎</button>
-        <button v-if="listing.transaction_type !== 'rent'" :class="['card-action-btn', 'btn-ghost', { 'action-pending': pendingAction === 'save' }]" :aria-label="isSaving ? 'Close lists' : 'Add to list'" :title="isSaving ? 'Close lists' : 'Add to list'" @click.stop="triggerActionFeedback('save', () => emit('toggle-save'))">{{ isSaving ? '×' : '+' }}</button>
+        <a v-if="contactPhone(listing)" class="card-action-btn btn-ghost" :href="`tel:${phoneHref(contactPhone(listing))}`" :aria-label="`Call ${contactPhone(listing)}`" :title="`Call ${contactPhone(listing)}`" @click.stop>
+          <svg class="card-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.75h2.1a1.5 1.5 0 0 1 1.45 1.12l.7 2.65a1.5 1.5 0 0 1-.52 1.57L9.2 10.3a14.2 14.2 0 0 0 4.5 4.5l1.22-1.54a1.5 1.5 0 0 1 1.57-.52l2.65.7a1.5 1.5 0 0 1 1.12 1.45V17a2.25 2.25 0 0 1-2.45 2.24A16.8 16.8 0 0 1 4.76 8.45 2.25 2.25 0 0 1 7 6z"/></svg>
+        </a>
+        <a v-if="contactEmail(listing)" class="card-action-btn btn-ghost" :href="`mailto:${emailHref(contactEmail(listing))}`" :aria-label="`Email ${contactEmail(listing)}`" :title="`Email ${contactEmail(listing)}`" @click.stop>
+          <svg class="card-action-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4.5 7 7.5 6 7.5-6"/></svg>
+        </a>
+        <button v-if="!contactPhone(listing) && !contactEmail(listing)" class="card-action-btn btn-ghost" type="button" title="Add contact details" aria-label="Add contact details" @click.stop="emit('contact')">
+          <svg class="card-action-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.25"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M18 8v6m-3-3h6"/></svg>
+        </button>
+        <button v-if="listing.transaction_type !== 'rent'" :class="['card-action-btn', 'btn-ghost', { 'action-pending': pendingAction === 'save' }]" :aria-label="isSaving ? 'Close saved-list options' : 'Add to saved list'" :title="isSaving ? 'Close saved-list options' : 'Add to saved list'" @click.stop="triggerActionFeedback('save', () => emit('toggle-save'))">
+          <svg v-if="isSaving" class="card-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+          <svg v-else class="card-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.25h11A1.75 1.75 0 0 1 19.25 6v14.5L12 16.25l-7.25 4.25V6A1.75 1.75 0 0 1 6.5 4.25Z"/><path d="M12 7.5v5m-2.5-2.5h5"/></svg>
+        </button>
         <button :class="['card-action-btn', listing._workflow?.status === 'Interested' ? 'btn-interested' : 'btn-ghost', { 'action-pending': pendingAction === 'interested' }]" type="button" aria-label="Mark as interested" :aria-pressed="listing._workflow?.status === 'Interested'" title="Interested" @click.stop="triggerActionFeedback('interested', () => emit('quick-status', 'Interested'))">♥</button>
         <button :class="['card-action-btn', note ? 'btn-yellow' : 'btn-ghost']" type="button" :aria-label="noteOpen ? 'Close property note' : 'Add property note'" :title="noteOpen ? 'Close note' : 'Add note'" @click.stop="toggleNote">
           <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v9H9l-3 3v-3H2V2zm1 1v7h3v2l2-2h5V3H3z"/></svg>
         </button>
-        <button :class="['card-action-btn', listing._workflow?.status === 'Rejected' || rejecting ? 'btn-red' : 'btn-ghost', { 'action-pending': pendingAction === 'reject' }]" type="button" aria-label="Reject property" :aria-pressed="listing._workflow?.status === 'Rejected' || rejecting" title="Reject" @click.stop="(e) => { triggerActionFeedback('reject', () => {}); toggleReject(e) }">×</button>
+        <button :class="['card-action-btn', listing._workflow?.status === 'Rejected' || rejecting ? 'btn-red' : 'btn-ghost', { 'action-pending': pendingAction === 'reject' }]" type="button" aria-label="Reject property" :aria-pressed="listing._workflow?.status === 'Rejected' || rejecting" title="Reject property" @click.stop="(e) => { triggerActionFeedback('reject', () => {}); toggleReject(e) }">
+          <svg class="card-action-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7"/></svg>
+        </button>
         <div :class="['card-rating', { 'is-saving': ratingSaving }]" role="group" aria-label="Rate this property" @click.stop @mouseleave="hoverRating = 0">
           <button v-for="n in 5" :key="n" :class="['rating-star', { filled: n <= (hoverRating || rating) }]" type="button" @mouseenter="hoverRating = n" @click.stop="setRating(n)" :aria-label="`Rate ${n} out of 5 stars`" :aria-pressed="rating === n" :title="`${n} star${n > 1 ? 's' : ''}`">{{ n <= (hoverRating || rating) ? '★' : '☆' }}</button>
           <span v-if="ratingJustSaved" class="card-rating-saved-badge">✓</span>
