@@ -366,13 +366,15 @@ html.theme-vlaams .search-input:focus { border-color: var(--gold); box-shadow: 0
 
 /* ── Filter bar ── */
 .filter-bar {
+  position: relative;
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 10px;
   margin-bottom: 1rem;
-  overflow: hidden;
+  overflow: visible;
   box-shadow: 0 1px 3px rgba(16,24,40,0.04);
 }
+.filter-bar:has(.chip-select.open) { z-index: 20; }
 .filter-bar-toggle {
   width: 100%;
   display: flex;

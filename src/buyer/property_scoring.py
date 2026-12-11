@@ -43,69 +43,6 @@ def _is_project(listing):
     return any(term in text for term in ("project", "new build", "newly built", "nieuwbouw", "neuf"))
 
 
-def _outdoor_bonus(listing):
-    return 5 if listing.get("outdoor_terrace") or listing.get("outdoor_garden") or listing.get("outdoor_surface") else 0
-
-
-def _has_parking(listing):
-    details = listing.get("all_property_details") or {}
-    if details.get("Garage") or details.get("Parking indoor") or details.get("Parking outdoor") or details.get("Parking closed box"):
-        return True
-    return bool(listing.get("garage") or listing.get("parking"))
-
-
-def _parking_bonus(listing):
-    return 5 if _has_parking(listing) else 0
-
-
-def _price_per_sqm_bonus(listing):
-    price = listing.get("price")
-    surface = listing.get("surface_area")
-    avg = listing.get("_postcode_avg_price_per_sqm")
-    if not price or not surface or not avg or surface <= 0:
-        return 0
-    ratio = (avg - price / surface) / avg
-    return max(0, min(10, round(ratio * 20, 2)))
-
-
-def _price_reduced_bonus(listing):
-    return 5 if listing.get("_price_reduced") else 0
-
-
-def _days_on_market_bonus(listing):
-    from datetime import datetime, timezone
-    first_seen = listing.get("_first_seen_at")
-    if not first_seen:
-        return 0
-    try:
-        seen_dt = datetime.fromisoformat(first_seen.replace("Z", "+00:00"))
-        days = (datetime.now(timezone.utc) - seen_dt).days
-    except Exception:
-        return 0
-    if days < 14:
-        return 5
-    if days > 90:
-        return -5
-    return 0
-
-
-def _tenant_penalty(listing):
-    return -10 if listing.get("has_tenant") and listing.get("transaction_type") != "rent" else 0
-
-
-def _monthly_charges_penalty(listing):
-    charges = listing.get("monthly_charges")
-    if not charges:
-        return 0
-    try:
-        charges = float(charges)
-    except (TypeError, ValueError):
-        return 0
-    if charges <= 150:
-        return 0
-    return max(-10, -round((charges - 150) / 50, 2))
-
-
 def exclusion_reasons(listing, config):
     reasons = []
     rental = listing.get("transaction_type") == "rent"
@@ -161,27 +98,34 @@ def exclusion_reasons(listing, config):
 def passes_hard_filters(listing, config):
     return len(exclusion_reasons(listing, config)) == 0
 
-
 def calculate_home_score(listing, config):
     reasons = exclusion_reasons(listing, config)
-    excluded = len(reasons) > 0
     try:
+        weights = config["score_weights"]
+        factors = {"completeness": _completeness(listing)}
+        active_weights = {"completeness": weights["completeness"]}
+        if config.get("max_price") is not None:
+            factors["price"] = _price_headroom(listing.get("price") or 0, config["max_price"])
+            active_weights["price"] = weights["price"]
+        if config.get("min_surface_area") is not None:
+            factors["surface_area"] = _ratio_above_minimum(listing.get("surface_area") or 0, config["min_surface_area"])
+            active_weights["surface_area"] = weights["surface_area"]
+        if config.get("min_bedrooms") is not None:
+            factors["bedrooms"] = _ratio_above_minimum(listing.get("bedrooms") or 0, config["min_bedrooms"])
+            active_weights["bedrooms"] = weights["bedrooms"]
+        if config.get("epc_labels"):
+            factors["epc"] = EPC_FACTOR.get(_epc_label(listing.get("epc_score")), 0)
+            active_weights["epc"] = weights["epc"]
+
+        # Scale the active, configured factors to 100. A missing search
+        # preference (such as rent area/bedroom/EPC) earns no free points and
+        # does not leave the score artificially capped below 100.
+        total_weight = sum(active_weights.values())
         components = {
-            "price": config["score_weights"]["price"] * _price_headroom(listing.get("price") or 0, config["max_price"]),
-            "surface_area": config["score_weights"]["surface_area"] * _ratio_above_minimum(listing.get("surface_area") or 0, config["min_surface_area"]),
-            "bedrooms": config["score_weights"]["bedrooms"] * _ratio_above_minimum(listing.get("bedrooms") or 0, config["min_bedrooms"]),
-            "epc": config["score_weights"]["epc"] * EPC_FACTOR.get(_epc_label(listing.get("epc_score")), 0),
-            "completeness": config["score_weights"]["completeness"] * _completeness(listing),
-            "outdoor": _outdoor_bonus(listing),
-            "parking": _parking_bonus(listing),
-            "price_per_sqm": _price_per_sqm_bonus(listing),
-            "price_reduced": _price_reduced_bonus(listing),
-            "days_on_market": _days_on_market_bonus(listing),
-            "tenant": _tenant_penalty(listing),
-            "monthly_charges": _monthly_charges_penalty(listing),
-        }
-        components = {key: round(value, 2) for key, value in components.items() if value != 0}
-    except Exception:
+            key: round(100 * active_weights[key] * factors[key] / total_weight, 2)
+            for key in factors
+        } if total_weight else {}
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
         components = {}
     score = min(100, round(sum(components.values()), 2)) if components else None
     return {"score": score, "components": components, "exclusions": reasons}

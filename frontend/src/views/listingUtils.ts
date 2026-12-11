@@ -105,7 +105,8 @@ export function potentialBenefits(listing: Listing): string[] {
   const year = Number(listing.construction_year)
   const epc = String(listing.epc_score || '').trim().toUpperCase()
   if (listing._purchase_estimate?.is_new_build || year >= 2024) benefits.push('New build / VAT check')
-  if (['A++', 'A+', 'A', 'B'].includes(epc)) benefits.push('Energy / green finance check')
+  if (['A++', 'A+', 'A'].includes(epc)) benefits.push('Strong energy rating')
+  else if (epc === 'B') benefits.push('Good energy rating')
   if (year > 0 && year <= 2000 && ['E', 'F', 'G'].includes(epc)) benefits.push('Renovation support check')
   return benefits
 }

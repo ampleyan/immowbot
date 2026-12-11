@@ -21,9 +21,9 @@ defineProps({
           <h3>What's new in v{{ version || '1.1.0' }}</h3>
           <ul>
             <li><strong>Alerts tab</strong> — new matches shown as scored cards with inline detail panel</li>
-            <li><strong>Score circle</strong> — score shown as circle overlay on listing photo (green ≥80, yellow 60–79, red &lt;60)</li>
+            <li><strong>Score circle</strong> — score shown as a circle on the listing photo (green ≥75, yellow 55–74, red &lt;55)</li>
             <li><strong>Translate selected</strong> — select listings and translate descriptions on demand; progress shown on the page</li>
-            <li><strong>New score bonuses</strong> — parking (+5), price/m² vs postcode avg (+0–10), price reduced (+5), fresh listing (+5), stale listing (−5), tenant (−10), high charges (up to −10)</li>
+            <li><strong>Score clarity</strong> — scores use the five weighted match factors below; parking, outdoor space, price changes, listing age, tenants and charges remain visible as separate facts.</li>
             <li><strong>New filters</strong> — score range, price range, construction year, max monthly charges, has parking, owner-occupied</li>
             <li><strong>Card badges</strong> — ↓ price reduced, tenant in place, €X/mo charges, 🅿 parking, floor in specs</li>
             <li><strong>JSON backups</strong> — full listing snapshot saved to <code>data/backups/</code> after each run</li>
@@ -83,23 +83,16 @@ defineProps({
           <h3>Scoring</h3>
           <p>Listings first pass hard filters (postcode, type, price, surface, bedrooms, EPC, year). Those that fail show as "excluded".</p>
           <table class="help-table">
-            <thead><tr><th>Component</th><th>Points</th><th>Condition</th></tr></thead>
+            <thead><tr><th>Component</th><th>Default weight</th><th>How it contributes</th></tr></thead>
             <tbody>
-              <tr><td>Price headroom</td><td>0–30</td><td>How far below your max price</td></tr>
-              <tr><td>Surface area</td><td>0–25</td><td>How far above your minimum</td></tr>
-              <tr><td>Bedrooms</td><td>0–15</td><td>How far above your minimum</td></tr>
-              <tr><td>EPC</td><td>0–20</td><td>A++=100%, G=0%</td></tr>
-              <tr><td>Completeness</td><td>0–10</td><td>Key fields present</td></tr>
-              <tr><td>Outdoor</td><td>+5</td><td>Has terrace / garden</td></tr>
-              <tr><td>Parking</td><td>+5</td><td>Garage or parking confirmed</td></tr>
-              <tr><td>Price/m² vs avg</td><td>+0–10</td><td>Below postcode average</td></tr>
-              <tr><td>Price reduced</td><td>+5</td><td>Any prior version was higher</td></tr>
-              <tr><td>Fresh listing</td><td>+5</td><td>First seen &lt;14 days ago</td></tr>
-              <tr><td>Stale listing</td><td>−5</td><td>First seen &gt;90 days ago</td></tr>
-              <tr><td>Tenant in place</td><td>−10</td><td>Property has active tenant</td></tr>
-              <tr><td>Monthly charges</td><td>0 to −10</td><td>Above €150/month, linear</td></tr>
+              <tr><td>Price headroom</td><td>30%</td><td>Higher for prices further below your maximum budget</td></tr>
+              <tr><td>Surface area</td><td>25%</td><td>Reaches full credit at 125% of your minimum area</td></tr>
+              <tr><td>Bedrooms</td><td>15%</td><td>Reaches full credit at 125% of your minimum bedrooms</td></tr>
+              <tr><td>EPC</td><td>20%</td><td>A grades score highest; G scores zero</td></tr>
+              <tr><td>Listing completeness</td><td>10%</td><td>Seven key listing fields are present</td></tr>
             </tbody>
           </table>
+          <p>Configured preferences and listing completeness are included; their weights are rescaled to total 100. This keeps optional Rent filters from earning free points. Outdoor space, parking, price changes, listing age, tenants and charges remain separate facts and do not alter the match score. EPC describes energy performance, not green-finance eligibility.</p>
         </section>
 
       </div>

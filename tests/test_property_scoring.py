@@ -1,7 +1,7 @@
 import unittest
 
 from src.buyer.property_scoring import calculate_home_score, calculate_investment_score, passes_hard_filters
-from src.buyer.search_config import DEFAULT_HOME_SEARCH
+from src.buyer.search_config import DEFAULT_HOME_SEARCH, DEFAULT_RENT_SEARCH
 
 
 class PropertyScoringTest(unittest.TestCase):
@@ -50,14 +50,20 @@ class PropertyScoringTest(unittest.TestCase):
         result = calculate_home_score(self.sale, config)
         self.assertEqual(result["score"], result["components"]["price"])
 
-    def test_outdoor_features_add_a_score_bonus(self):
+    def test_unweighted_features_do_not_change_match_score(self):
         without_outdoor = calculate_home_score(self.sale, DEFAULT_HOME_SEARCH)
         with_terrace = calculate_home_score({**self.sale, "outdoor_terrace": True}, DEFAULT_HOME_SEARCH)
         with_garden = calculate_home_score({**self.sale, "outdoor_garden": True}, DEFAULT_HOME_SEARCH)
 
-        self.assertEqual(with_terrace["components"]["outdoor"], 5)
-        self.assertEqual(with_garden["components"]["outdoor"], 5)
-        self.assertEqual(with_terrace["score"], without_outdoor["score"] + 5)
+        self.assertEqual(with_terrace["score"], without_outdoor["score"])
+        self.assertEqual(with_garden["score"], without_outdoor["score"])
+
+    def test_unconfigured_rent_preferences_do_not_award_full_points(self):
+        result = calculate_home_score(
+            {**self.sale, "transaction_type": "rent"}, DEFAULT_RENT_SEARCH
+        )
+        self.assertEqual(set(result["components"]), {"price", "completeness"})
+        self.assertLessEqual(result["score"], 100)
 
     def test_surface_above_minimum_scores_as_strong(self):
         config = {**DEFAULT_HOME_SEARCH, "min_surface_area": 85}

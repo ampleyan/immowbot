@@ -10,13 +10,6 @@ const SCORE_COMPONENT_LABELS = {
   bedrooms: 'Bedrooms',
   epc: 'EPC',
   completeness: 'Listing completeness',
-  outdoor: 'Outdoor space',
-  parking: 'Parking',
-  price_per_sqm: 'Price per m²',
-  price_reduced: 'Price reduction',
-  days_on_market: 'Days tracked',
-  tenant: 'Current tenant',
-  monthly_charges: 'Monthly charges',
   yield: 'Rental yield',
 }
 
@@ -38,12 +31,6 @@ export function scoreComponentRows(listing) {
   const rows = Object.entries(SCORE_COMPONENT_LABELS)
     .filter(([key]) => Object.hasOwn(components, key))
     .map(([key, label]) => ({ key, label, points: Number(components[key]) || 0 }))
-
-  // The backend omits zero-valued score parts. Keep this contributor visible
-  // whenever its first-seen date exists, so the explanation matches the score.
-  if (!Object.hasOwn(components, 'days_on_market') && listing?._first_seen_at) {
-    rows.push({ key: 'days_on_market', label: SCORE_COMPONENT_LABELS.days_on_market, points: 0 })
-  }
 
   return rows
 }

@@ -78,8 +78,9 @@ describe('potentialBenefits', () => {
   it('marks new builds, efficient homes, and older low-EPC homes', () => {
     expect(potentialBenefits({ construction_year: 2025, epc_score: 'A' })).toEqual([
       'New build / VAT check',
-      'Energy / green finance check',
+      'Strong energy rating',
     ])
+    expect(potentialBenefits({ epc_score: 'B' })).toEqual(['Good energy rating'])
     expect(potentialBenefits({ construction_year: 1980, epc_score: 'F' })).toEqual(['Renovation support check'])
   })
 })
