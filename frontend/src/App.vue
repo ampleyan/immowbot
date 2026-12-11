@@ -178,17 +178,19 @@ onUnmounted(() => {
       <a class="skip-link" href="#main-content">Skip to content</a>
       <header class="workspace-header">
         <div class="workspace-header-row">
-          <span class="mobile-brand">Immowbot</span>
-          <nav class="workspace-switcher desktop-nav" aria-label="Home and workspaces">
-            <RouterLink class="workspace-utility-link" to="/home" :aria-current="tab === 'home' ? 'page' : undefined">Home</RouterLink>
-            <RouterLink class="workspace-link" :class="{ 'is-selected': !isRent && ['listings', 'lists', 'pipeline'].includes(tab) }" to="/active">Buy</RouterLink>
-            <RouterLink class="workspace-link" :class="{ 'is-selected': isRent }" to="/rent">Rent</RouterLink>
-          </nav>
-          <nav class="workspace-utilities" aria-label="App tools">
+          <RouterLink class="mobile-brand" to="/home" aria-label="Makelaartje home">Makelaartje</RouterLink>
+          <nav class="primary-nav" aria-label="App tools">
+            <RouterLink class="workspace-utility-link desktop-nav" to="/home" :aria-current="tab === 'home' ? 'page' : undefined">Home</RouterLink>
             <RouterLink class="workspace-utility-link alerts-link desktop-nav" to="/alerts" :aria-current="tab === 'alerts' ? 'page' : undefined">
               Alerts<span v-if="unreadAlertCount" class="count-badge" :aria-label="`${unreadAlertCount} unread`">{{ unreadAlertCount }}</span>
             </RouterLink>
             <RouterLink class="workspace-utility-link" to="/manage" :aria-current="tab === 'manage' ? 'page' : undefined">Manage</RouterLink>
+          </nav>
+          <nav class="workspace-switcher desktop-nav" aria-label="Home and workspaces">
+            <RouterLink class="workspace-link" :class="{ 'is-selected': !isRent && ['listings', 'lists', 'pipeline'].includes(tab) }" to="/active">Buy</RouterLink>
+            <RouterLink class="workspace-link" :class="{ 'is-selected': isRent }" to="/rent">Rent</RouterLink>
+          </nav>
+          <nav class="workspace-utilities" aria-label="Account">
             <details ref="accountMenu" class="account-menu">
               <summary class="workspace-utility-link" aria-label="Account menu" :title="`Signed in as ${username}`"><span class="account-initial" aria-hidden="true">{{ (username || '?').charAt(0) }}</span>{{ username || 'Account' }}</summary>
               <div class="account-menu-panel">

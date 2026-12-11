@@ -279,17 +279,17 @@ watch(() => route.fullPath, openSettingsFromRoute, { flush: 'post' })
 .rent-weight-grid label { display:grid; grid-template-columns:1fr 4rem; align-items:center; gap:.45rem; }
 .rent-weight-grid input { width:100%; min-height:2.5rem; }
 .rent-settings-actions :is(a, button) { min-height: 44px; }
-.rent-run-summary { margin-bottom:.75rem; padding:.7rem; border:1px solid #E5CFDA; border-radius:8px; }
+.rent-run-summary { margin-bottom:.75rem; padding:.7rem; border:1px solid #D9C0C5; border-radius:8px; }
 .rent-run-summary summary { cursor:pointer; font-weight:700; }
 .rent-run-summary ul { padding-inline-start:1.4rem; }
 .rent-budget-summary { margin-bottom:.75rem; }
-.rent-settings-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; padding:1rem; border-bottom:1px solid #E5CFDA; }
+.rent-settings-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; padding:1rem; border-bottom:1px solid #D9C0C5; }
 .rent-settings-row p { color:#66535D; margin-top:.25rem; }
-.rent-filters { position:fixed; inset:0; margin:auto; width:min(600px,calc(100% - 24px)); max-height:85dvh; padding:0; border:1px solid #E5CFDA; border-radius:12px; }
+.rent-filters { position:fixed; inset:0; margin:auto; width:min(600px,calc(100% - 24px)); max-height:85dvh; padding:0; border:1px solid #D9C0C5; border-radius:12px; }
 .rent-filters[open] { display:flex; flex-direction:column; }
 .rent-filters form { display:flex; flex-direction:column; min-height:0; }
 .rent-form-fields { overflow:auto; padding:1rem; }
-.rent-settings-actions { margin:0; padding:.75rem 1rem; border-top:1px solid #E5CFDA; background:#fff; justify-content:flex-end; }
+.rent-settings-actions { margin:0; padding:.75rem 1rem; border-top:1px solid #D9C0C5; background:#fff; justify-content:flex-end; }
 .rent-filters :is([role="status"],[role="alert"]) { margin:.4rem 1rem .75rem; }
 .rent-filters::backdrop { background:#260f2290; }
 .rent-filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .6rem; }

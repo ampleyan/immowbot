@@ -24,7 +24,7 @@ defineProps({ label: { type: String, default: 'Loading' } })
   width: 1.15rem;
   height: 1.15rem;
   border: 2px solid #F0C4D8;
-  border-top-color: #E83E8C;
+  border-top-color: #6D1D3A;
   border-radius: 50%;
   animation: loading-spin 0.75s linear infinite;
 }

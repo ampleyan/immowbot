@@ -1,6 +1,6 @@
 <script setup>
 defineOptions({ name: 'PropertyListingsView' })
-import { ref, computed, reactive, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, computed, reactive, provide, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { api } from '../api.js'
 import PropertyCard from '../components/PropertyCard.vue'
 import PropertyModalPanel from '../components/PropertyModalPanel.vue'
@@ -26,6 +26,8 @@ const props = defineProps({
 })
 
 const listings = ref([])
+const nearbyListingsForDetail = computed(() => review.mapListings || [])
+provide('nearbyListings', nearbyListingsForDetail)
 const lists = ref([])
 const alerts = ref([])
 const review = reactive(useListingReview({ listings, alerts, initialTriageFilter: () => props.triageFilter, initialSort: () => props.initialSort, rental: props.rental, username: props.username }))
@@ -350,8 +352,16 @@ function handleKeyboard(event) {
   <div>
     <ScrapeProgress v-if="!rental && collectionState.transaction !== 'rent'" :state="collectionState" @cancel="api.cancelRun" />
     <div v-if="listingsError" class="data-error" role="alert"><span>{{ listingsError }}</span><button class="btn btn-secondary btn-sm" type="button" @click="loadListings">Retry</button></div>
-    <div v-else-if="lastLoadedAt" class="last-updated">Last updated {{ lastLoadedAt.toLocaleTimeString() }}</div>
-    <p v-if="!rental" class="count-line"><strong>{{ review.passing.length }}</strong> matching · {{ review.excluded.length }} excluded · {{ listings.length }} stored</p>
+    <header v-if="!rental" class="page-head">
+      <h1>Buy listings</h1>
+      <span v-if="lastLoadedAt && !listingsError" class="last-updated">Last updated {{ lastLoadedAt.toLocaleTimeString() }}</span>
+    </header>
+    <div v-else-if="lastLoadedAt && !listingsError" class="last-updated">Last updated {{ lastLoadedAt.toLocaleTimeString() }}</div>
+    <section v-if="!rental" class="metric-row" aria-label="Listing summary">
+      <article class="metric-card"><h2>In store</h2><p>{{ listings.length }}</p></article>
+      <article class="metric-card metric-card-good"><h2>Matching</h2><p>{{ review.passing.length }}</p></article>
+      <article class="metric-card metric-card-muted"><h2>Excluded</h2><p>{{ review.excluded.length }}</p></article>
+    </section>
 
     <LoadingSpinner v-if="listingsLoading && !listings.length" label="Loading listings" />
     <div v-if="!listings.length && !listingsLoading && !listingsError" class="empty">{{ rental ? (collectionState.alive ? 'Matching rentals will appear here as they are saved.' : 'No rentals yet. Choose Run search above, or open Search settings to set filters first.') : 'No listings yet. Open Search settings and choose Save and run search.' }}</div>
@@ -583,7 +593,7 @@ function handleKeyboard(event) {
         </div>
       </aside>
 
-      <aside v-if="review.selectedListing" class="property-detail-host">
+      <aside v-if="review.selectedListing" class="property-detail-host" @click.self="closeDetail">
         <Teleport to="body" :disabled="!isMobile">
           <aside
             ref="drawerElement"
@@ -624,11 +634,6 @@ function handleKeyboard(event) {
                 @reject="handleReject(listing, $event)"
                 @updated="onPanelUpdated"
               >
-                <template v-if="review.selectedUrl === listing.url && review.selectedHasCoordinates && !isMobile" #expanded-map>
-                  <div class="card-expanded-map">
-                    <MapView :listings="review.mapListings" :focus-url="review.selectedUrl" compact @select="review.openMapDetail" @bounds-change="review.mapBounds = $event" />
-                  </div>
-                </template>
               </PropertyCard>
               <SavePanel
                 v-if="savingUrl === listing.url"
@@ -661,11 +666,6 @@ function handleKeyboard(event) {
                   @reject="handleReject(listing, $event)"
                   @updated="onPanelUpdated"
                 >
-                  <template v-if="review.selectedUrl === listing.url && review.selectedHasCoordinates && !isMobile" #expanded-map>
-                    <div class="card-expanded-map">
-                      <MapView :listings="review.mapListings" :focus-url="review.selectedUrl" compact @select="review.openMapDetail" @bounds-change="review.mapBounds = $event" />
-                    </div>
-                  </template>
                 </PropertyCard>
                 <SavePanel v-if="savingUrl === listing.url" :listing="listing" :allLists="lists" @updated="onPanelUpdated" />
               </template>
