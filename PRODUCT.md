@@ -8,7 +8,7 @@ web
 
 ## Users
 
-An individual managing their own Belgian home search. They need to review listings from multiple property portals, decide which ones merit contacting an agent, and keep track of follow-up work.
+A few people sharing one household server, each managing their own Belgian home search with a separate login, searches, pipeline and Telegram chat. They need to review listings from multiple property portals, decide which ones merit contacting an agent, and keep track of follow-up work.
 
 ## Product Purpose
 
@@ -32,6 +32,10 @@ Immowbot combines collection from multiple Belgian portals with buyer-configured
 - Translates Dutch descriptions to English and tracks listing and price changes over time.
 - Supports listing review, saved lists, alerts, duplicate handling, comparisons, and follow-up tracking.
 - Shows purchase estimates based on user-provided financial assumptions; these are estimates for research, not verified financing or legal advice.
+- Runs a saved search automatically every one or two days and reports new matches as in-app alerts and Telegram messages. Telegram uses one bot configured on the server; each user stores their own chat ID.
+- Offers two workspaces, Buy and Rent, each with its own search settings, listings and pipeline.
+- Shows listings on a map as clustered price pills or, when zoomed in, photo cards with price and key facts; the user switches between the two.
+- Each listing card shows a score ring and band, and the user can open a short explanation of the factors behind the score.
 - Contact information availability varies by portal and listing; the app does not guarantee that contact details can be retrieved.
 
 ## Brand Commitments
