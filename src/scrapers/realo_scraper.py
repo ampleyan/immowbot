@@ -49,7 +49,7 @@ class RealoScraper(BasePropertyScraper):
         codes = [str(code).replace("BE-", "").strip() for code in (postal_codes or [])]
         location = next((f"antwerpen-{code}" for code in codes if code in {"2000", "2018", "2020", "2060"}), "antwerpen-2000")
         if transaction_type == "rent":
-            return f"{self.base_url}/nl/search/{rental_category}/te-huur?{urlencode(params)}"
+            return f"{self.base_url}/nl/search/{rental_category}/te-huur/{location}?{urlencode(params)}"
         return f"{self.base_url}/nl/search/te-koop/{location}?{urlencode(params)}"
 
     def scrape_with_filters(
@@ -263,6 +263,10 @@ class RealoScraper(BasePropertyScraper):
         price_tag = soup.select_one('[itemprop="price"]')
         itemprop_price = price_tag.get_text(strip=True) if price_tag else None
         price = self._number(offer.get("price") or data.get("price") or meta("price") or itemprop_price)
+        if not price:
+            # Rentals carry no schema.org offer; the page's own tracking data has the amount.
+            tracked = re.search(r'"way":"(?:RENT|SALE)"[^{}]*?"price":(\d+)', page_source)
+            price = int(tracked.group(1)) if tracked else price
         location = address.get("addressLocality") or meta("addressLocality") or meta("location")
         postcode = address.get("postalCode") or meta("postalCode")
         if not postcode:

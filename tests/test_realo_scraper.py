@@ -94,3 +94,17 @@ class RealoScraperTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RealoRentTest(unittest.TestCase):
+    def setUp(self):
+        self.scraper = RealoScraper()
+
+    def test_rent_search_is_limited_to_the_antwerp_district(self):
+        url = self.scraper._build_search_url(max_price=1500, postal_codes=["2018"], transaction_type="rent")
+        self.assertIn("/nl/search/appartement/te-huur/antwerpen-2018?", url)
+
+    def test_rent_price_comes_from_the_page_tracking_data(self):
+        html = '<html><body><script>{"way":"RENT","type":"APARTMENT","price":1450,"companyId":1}</script></body></html>'
+        result = self.scraper._parse_property_html(html, "https://www.realo.be/nl/x-35-2000-antwerpen/6426366?l=1233021115")
+        self.assertEqual(result["price"], 1450)

@@ -185,3 +185,16 @@ class ZimmoGalleryTest(unittest.TestCase):
 
     def test_falls_back_to_visible_images_when_the_state_has_none(self):
         self.assertEqual(ZimmoScraper._extract_zimmo_images(self.page([])), ["https://files.zimmo.be/x/listings/1/images/first"])
+
+
+class ZimmoRentUrlTest(unittest.TestCase):
+    def setUp(self):
+        self.scraper = ZimmoScraper.__new__(ZimmoScraper)
+
+    def test_rent_search_uses_the_city_page_with_a_price_cap(self):
+        url = self.scraper._build_search_url(max_price=1500, postal_codes=["BE-2018", "2000"], transaction_type="rent")
+        self.assertEqual(url, "https://www.zimmo.be/nl/antwerpen-2018/te-huur/?price_max=1500")
+
+    def test_rent_search_defaults_to_antwerp_centre(self):
+        url = self.scraper._build_search_url(transaction_type="rent")
+        self.assertEqual(url, "https://www.zimmo.be/nl/antwerpen-2000/te-huur/")

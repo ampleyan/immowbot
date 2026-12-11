@@ -68,7 +68,10 @@ class ZimmoScraper(BasePropertyScraper):
         # Use Zimmo's search endpoint format
         base_search_url = "https://www.zimmo.be/nl/zoeken/"
         
-        basic_url = "https://www.zimmo.be/nl/zoek/te-huur" if transaction_type == "rent" else "https://www.zimmo.be/nl/te-koop"
+        if transaction_type == "rent":
+            return self._build_rent_search_url(max_price, postal_codes)
+
+        basic_url = "https://www.zimmo.be/nl/te-koop"
 
         # If no filters provided, use basic search
         if not any([max_price, min_surface, epc_scores, postal_codes]):
@@ -115,6 +118,15 @@ class ZimmoScraper(BasePropertyScraper):
         else:
             return basic_url
     
+    def _build_rent_search_url(self, max_price: Optional[int] = None, postal_codes: Optional[List[str]] = None) -> str:
+        """Rentals: Zimmo's `/zoek/te-huur?postcode=` and its base64 `search` filter both fail
+        (ignored, or a 504), while the city page with `price_max` filters properly and also
+        lists the neighbouring districts."""
+        codes = [str(code).replace("BE-", "").strip() for code in (postal_codes or [])]
+        code = next((c for c in codes if c in {"2000", "2018", "2020", "2060", "2050", "2140"}), "2000")
+        url = f"https://www.zimmo.be/nl/antwerpen-{code}/te-huur/"
+        return f"{url}?{urlencode({'price_max': int(max_price)})}" if max_price else url
+
     def scrape_with_filters(self, min_price: Optional[int] = None, max_price: Optional[int] = None, min_surface: Optional[int] = None,
                           epc_scores: Optional[List[str]] = None, postal_codes: Optional[List[str]] = None, 
                           max_pages: int = 5, on_listing=None, on_checked=None,
