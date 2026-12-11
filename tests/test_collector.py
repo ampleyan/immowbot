@@ -288,5 +288,25 @@ class CollectorTest(PostgresDatabaseTestCase):
         self.assertEqual({listing["source_listing_id"] for listing in saved}, {"101", "102"})
 
 
+    def test_selected_rescrape_updates_the_listing_and_adds_new_photos(self):
+        first = {**_make_raw("immoweb", "101"), "images": ["https://img.test/1.jpg"], "construction_year": 1998}
+        run_collection(self.store, self.search_id, FakeScraper({"immoweb": [first]}))
+
+        class SelectedScraper:
+            def scrape_selected_listings(self, selections, on_listing, on_checked, should_cancel):
+                raw = {**_make_raw("immoweb", "101", price=279000), "url": selections[0]["url"],
+                       "images": ["https://img.test/1.jpg", {"url": "https://img.test/2.jpg"}], "construction_year": None}
+                on_listing(raw)
+                on_checked()
+
+        run_selected_collection(self.store, self.search_id, SelectedScraper(),
+                                [{"source": "immoweb", "source_listing_id": "101", "url": "https://immoweb.be/listing/101"}])
+
+        saved = self.store.latest_listings("sale")[0]
+        self.assertEqual(saved["price"], 279000)
+        self.assertEqual(saved["images"], ["https://img.test/1.jpg", "https://img.test/2.jpg"])
+        self.assertEqual(saved["construction_year"], 1998)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -169,6 +169,29 @@ watch(() => props.listing.source + ':' + props.listing.source_listing_id, loadNo
 
 const images = computed(() => listingImages(props.listing))
 
+// Rescrape just this listing: facts update and any new photos are added when the run finishes.
+const refreshState = ref('idle')
+const refreshMessage = ref('')
+let refreshTimer = null
+async function refreshFromPortal() {
+  const l = props.listing
+  refreshState.value = 'starting'
+  refreshMessage.value = ''
+  clearTimeout(refreshTimer)
+  try {
+    await api.startSelectedRun([{ source: l.source, source_listing_id: String(l.source_listing_id), url: l.url }], l.transaction_type === 'rent')
+    refreshState.value = 'started'
+    refreshMessage.value = 'Refreshing from the portal. New details and photos appear here when it finishes.'
+    refreshTimer = setTimeout(() => { refreshMessage.value = '' }, 8000)
+  } catch (error) {
+    refreshState.value = 'error'
+    refreshMessage.value = /already|running|queued/i.test(error?.message || '')
+      ? 'A search is already running. Try again when it finishes.'
+      : "Couldn't start the refresh. Try again."
+  }
+}
+watch(() => props.listing.url, () => { refreshState.value = 'idle'; refreshMessage.value = ''; clearTimeout(refreshTimer) })
+
 // The map stays folded under the photos until asked for; the choice is remembered.
 const MAP_OPEN_KEY = 'detailMapOpen'
 const mapOpen = ref(readMapOpen())
@@ -362,11 +385,13 @@ function interactionDate(value) {
           <h2>{{ typeLabel(listing.property_type) }}</h2>
           <div class="detail-subtitle">{{ listing.postcode || 'Location unavailable' }} · {{ listing.source || 'Unknown portal' }}</div>
         </div>
-        <div style="display:flex;gap:0.4rem;align-items:center">
-          <a :href="mapsUrl" target="_blank" class="btn btn-secondary btn-sm" title="Open in Google Maps">📍</a>
+        <div class="detail-header-actions">
+          <a :href="mapsUrl" target="_blank" class="btn btn-secondary btn-sm" title="Open in Google Maps" aria-label="Open in Google Maps">📍</a>
+          <button type="button" class="btn btn-secondary btn-sm detail-refresh" :disabled="refreshState === 'starting'" @click="refreshFromPortal">{{ refreshState === 'starting' ? 'Starting…' : 'Refresh from portal' }}</button>
           <a :href="listing.url" target="_blank" class="btn btn-primary btn-sm">Open on portal ↗</a>
         </div>
       </div>
+      <p v-if="refreshMessage" :class="['detail-refresh-message', { 'is-error': refreshState === 'error' }]" role="status">{{ refreshMessage }}</p>
       <div v-if="agentPhone || agentEmail" class="contact-actions">
         <a v-if="agentPhone" class="btn btn-secondary btn-sm contact-phone" :href="`tel:${agentPhone}`" @click="prepareInteraction('call')">Call {{ agentName || 'agent' }}</a>
         <a v-if="agentMailto" class="btn btn-secondary btn-sm contact-email" :href="agentMailto" @click="prepareInteraction('email')">Email</a>

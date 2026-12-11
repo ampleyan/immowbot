@@ -83,6 +83,21 @@ describe('DetailPanel', () => {
     localStorage.removeItem('detailMapOpen')
   })
 
+  it('refreshes just this listing from the portal and explains a busy run', async () => {
+    const start = vi.spyOn(api, 'startSelectedRun').mockResolvedValueOnce({ ok: true })
+    const wrapper = mount(DetailPanel, { props: { listing } })
+
+    await wrapper.get('.detail-refresh').trigger('click')
+    await flushPromises()
+    expect(start).toHaveBeenCalledWith([{ source: 'immoweb', source_listing_id: '1', url: listing.url }], false)
+    expect(wrapper.get('.detail-refresh-message').text()).toContain('New details and photos')
+
+    start.mockRejectedValueOnce(new Error('You already have a search running or queued in this workspace.'))
+    await wrapper.get('.detail-refresh').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.detail-refresh-message').text()).toContain('already running')
+  })
+
   it('logs a contact event and shows it in the timeline', async () => {
     vi.spyOn(api, 'getInteractions').mockResolvedValue([])
     const addInteraction = vi.spyOn(api, 'addInteraction').mockResolvedValue({

@@ -114,6 +114,48 @@ class PropertyStoreTest(PostgresDatabaseTestCase):
         self.assertEqual(saved["image_url_1"], "https://example.test/one.jpg")
         self.assertEqual(saved["image_url_2"], "https://example.test/two.jpg")
 
+    def test_rescrape_updates_changed_facts_and_adds_new_photos(self):
+        run_id = self._start_run()
+        listing = {**self.listing(), "images": ["https://example.test/one.jpg"]}
+        self.store.save_listing(run_id, listing)
+        self.store.save_listing(run_id, {
+            **listing,
+            "price": 279000,
+            "images": [{"url": "https://example.test/one.jpg"}, {"url": "https://example.test/two.jpg"}, "https://example.test/three.jpg"],
+        })
+        saved = self.store.latest_listings("sale")[0]
+        self.assertEqual(saved["price"], 279000)
+        self.assertEqual(saved["images"], ["https://example.test/one.jpg", "https://example.test/two.jpg", "https://example.test/three.jpg"])
+
+    def test_rescrape_keeps_facts_the_portal_page_left_out(self):
+        run_id = self._start_run()
+        listing = {**self.listing(), "construction_year": 1998, "all_property_details": {"Heating": "Gas", "Floor": "2"}}
+        self.store.save_listing(run_id, listing)
+        self.store.save_listing(run_id, {**listing, "construction_year": None, "price": 280000, "all_property_details": {"Floor": "3"}})
+        saved = self.store.latest_listings("sale")[0]
+        self.assertEqual(saved["price"], 280000)
+        self.assertEqual(saved["construction_year"], 1998)
+        self.assertEqual(saved["all_property_details"], {"Heating": "Gas", "Floor": "3"})
+
+    def test_rescrape_with_a_new_description_clears_the_old_translation(self):
+        run_id = self._start_run()
+        self.store.save_listing(run_id, {**self.listing(), "description": "Oude beschrijving", "description_english": "Old description", "description_language": "nl"})
+        self.store.save_listing(run_id, {**self.listing(), "description": "Nieuwe beschrijving", "description_english": ""})
+        saved = self.store.latest_listings("sale")[0]
+        self.assertEqual(saved["description"], "Nieuwe beschrijving")
+        self.assertEqual(saved.get("description_english") or "", "")
+
+    def test_listing_that_returns_to_an_earlier_state_shows_the_current_state(self):
+        run_id = self._start_run()
+        listing = self.listing()
+        self.store.save_listing(run_id, listing)
+        self.store.save_listing(run_id, {**listing, "price": 260000})
+        self.store.save_listing(run_id, listing)
+        self.assertEqual(self.store.latest_listings("sale")[0]["price"], listing["price"])
+        self.assertEqual(self.store.version_count("immoweb", "123"), 3)
+        self.store.save_listing(run_id, listing)
+        self.assertEqual(self.store.version_count("immoweb", "123"), 3)
+
     def test_rescrape_updates_description_translation(self):
         run_id = self._start_run()
         self.store.save_listing(run_id, {**self.listing(), "description": "Oude beschrijving", "description_english": "Old description"})

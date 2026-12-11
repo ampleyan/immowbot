@@ -15,11 +15,30 @@ from src.image_urls import image_urls
 REQUIRED_LISTING_FIELDS = (
     "source", "source_listing_id", "url", "transaction_type", "price", "postcode",
 )
-SOURCE_ENRICHMENT_FIELDS = (
-    "agent_name", "agent_phone", "agent_email", "agency_name", "agency_address",
-    "agency_url", "source_created_at", "source_updated_at", "contact_status",
-    "contact_scraped_at",
-)
+def _is_blank(value):
+    return value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, (list, dict)) and not value)
+
+
+def _merge_rescrape(previous, listing):
+    """Overlay a fresh scrape on the stored payload.
+
+    New values win; a field the portal page left out or returned empty keeps its stored value,
+    so one patchy scrape can't wipe facts. Detail dictionaries merge key by key. A changed
+    description drops the old translation so it gets translated again.
+    """
+    merged = dict(listing)
+    description_changed = (listing.get("description") or "") != (previous.get("description") or "") and not _is_blank(listing.get("description"))
+    for key, old in previous.items():
+        if str(key).startswith("_") or key in ("images", "image_url_1", "image_url_2") or _is_blank(old):
+            continue
+        if description_changed and key in ("description_english", "description_language"):
+            continue
+        new = listing.get(key)
+        if isinstance(old, dict) and isinstance(new, dict):
+            merged[key] = {**old, **{k: v for k, v in new.items() if not _is_blank(v)}}
+        elif _is_blank(new):
+            merged[key] = old
+    return merged
 
 
 def _normalized_listing_fingerprint(listing):
@@ -294,24 +313,14 @@ class PropertyStore:
         if missing:
             raise ValueError(f"listing missing required fields: {', '.join(missing)}")
         previous = self.connection.execute(
-            """SELECT lv.payload_json FROM listing_versions lv
+            """SELECT lv.payload_json, lv.content_hash FROM listing_versions lv
                INNER JOIN listings l ON l.id = lv.listing_id
                WHERE l.source = %s AND l.source_listing_id = %s
                ORDER BY lv.id DESC LIMIT 1""",
             (listing["source"], str(listing["source_listing_id"])),
         ).fetchone()
         if previous:
-            previous_payload = previous["payload_json"]
-            retained_enrichment = {
-                key: previous_payload[key]
-                for key in SOURCE_ENRICHMENT_FIELDS
-                if (listing.get(key) is None or (isinstance(listing.get(key), str) and not listing.get(key).strip()))
-                and previous_payload.get(key) is not None
-                and previous_payload.get(key) != ""
-                and not (isinstance(previous_payload.get(key), str) and not previous_payload.get(key).strip())
-            }
-            if retained_enrichment:
-                listing = {**listing, **retained_enrichment}
+            listing = _merge_rescrape(previous["payload_json"], listing)
         # Keep every photo seen so far, as plain URLs, earlier scrapes first.
         images = image_urls(previous["payload_json"]) if previous else []
         images += [url for url in image_urls(listing) if url not in images]
@@ -319,6 +328,17 @@ class PropertyStore:
             listing = {**listing, "images": images, "image_url_1": images[0], "image_url_2": images[1] if len(images) > 1 else None}
         observed_at = datetime.now(timezone.utc)
         content_hash = _normalized_listing_fingerprint(listing)
+        if previous and previous["content_hash"].split(":", 1)[0] != content_hash:
+            # Back to a state seen before (e.g. a price change undone): store it again as the
+            # newest version, with a suffix so the per-listing unique hash still holds.
+            seen_before = self.connection.execute(
+                """SELECT 1 FROM listing_versions lv
+                   INNER JOIN listings l ON l.id = lv.listing_id
+                   WHERE l.source = %s AND l.source_listing_id = %s AND lv.content_hash = %s""",
+                (listing["source"], str(listing["source_listing_id"]), content_hash),
+            ).fetchone()
+            if seen_before:
+                content_hash = f"{content_hash}:{observed_at.isoformat()}"
         with self.connection.transaction():
             cursor = self.connection.execute(
                 """INSERT INTO listings

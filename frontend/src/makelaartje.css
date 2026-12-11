@@ -421,3 +421,12 @@ html.theme-vlaams .card-address, html.theme-vlaams .card-price { color: var(--in
 .location-map .map-legend { display: none; }
 html.theme-vlaams .location-toggle { color: inherit; }
 html.theme-vlaams .location-toggle:hover, html.theme-vlaams .location-external:hover { background: rgb(255 255 255 / .06); }
+.detail-refresh { white-space: nowrap; }
+.detail-refresh-message { margin: 0 0 var(--space-2); padding: .45rem .7rem; border-radius: var(--radius-md); background: var(--secondary-container); color: var(--primary); font-size: .82rem; }
+.detail-refresh-message.is-error { background: var(--bad-bg); color: var(--bad); }
+.detail-header-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; justify-content: flex-end; }
+@media (max-width: 720px) {
+  .detail-panel .detail-header { flex-wrap: wrap; }
+  .detail-panel .detail-header > :first-child { flex: 1 1 100%; }
+  .detail-header-actions { flex: 1 1 100%; justify-content: flex-start; }
+}
