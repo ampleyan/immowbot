@@ -403,6 +403,22 @@ function interactionDate(value) {
         Excluded · {{ listing._exclusions.join(' · ') }}
       </div>
 
+      <section v-if="detailTab === 'overview' && hasCoordinates" class="location-card" aria-label="Location on map">
+        <header class="location-card-head">
+          <h3>Location on map</h3>
+          <span>{{ [listing.postcode, listing.city].filter(Boolean).join(' ') }}</span>
+          <a :href="mapsUrl" target="_blank" rel="noopener">Open full map ↗</a>
+        </header>
+        <MapView :listings="mapListings" :focus-url="listing.url" compact quiet />
+      </section>
+
+      <div v-if="listing.description_english || listing.description" class="detail-desc">
+        {{ descriptionText(listing) }}
+        <button v-if="hasLongDescription(listing)" class="description-toggle" type="button" :aria-expanded="descriptionExpanded" @click="descriptionExpanded = !descriptionExpanded">
+          {{ descriptionExpanded ? 'Show less' : 'Show full description' }}
+        </button>
+      </div>
+
       <section v-if="listing._score != null && Number.isFinite(Number(listing._score))" class="score-section" aria-label="Score breakdown">
         <div :class="['score-title', `score-tone-${scoreBand(listing._score)?.key || 'review'}`]">
           Score {{ Math.round(listing._score) }} / 100 · {{ scoreBand(listing._score)?.label }}
@@ -532,21 +548,6 @@ function interactionDate(value) {
         </tr>
       </table>
 
-      <section v-if="detailTab === 'overview' && hasCoordinates" class="location-card" aria-label="Location on map">
-        <header class="location-card-head">
-          <h3>Location on map</h3>
-          <span>{{ [listing.postcode, listing.city].filter(Boolean).join(' ') }}</span>
-          <a :href="mapsUrl" target="_blank" rel="noopener">Open full map ↗</a>
-        </header>
-        <MapView :listings="mapListings" :focus-url="listing.url" compact quiet />
-      </section>
-
-      <div v-if="listing.description_english || listing.description" class="detail-desc">
-        {{ descriptionText(listing) }}
-        <button v-if="hasLongDescription(listing)" class="description-toggle" type="button" :aria-expanded="descriptionExpanded" @click="descriptionExpanded = !descriptionExpanded">
-          {{ descriptionExpanded ? 'Show less' : 'Show full description' }}
-        </button>
-      </div>
     </div>
 
     <div v-if="modalOpen" class="image-modal" role="dialog" aria-modal="true" aria-label="Property photo" @click.self="modalOpen = false" @keydown.esc="modalOpen = false">
