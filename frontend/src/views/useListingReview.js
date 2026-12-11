@@ -7,9 +7,10 @@ import {
   potentialBenefits,
   sortListings,
 } from './listingUtils.js'
+import { scoreBand } from './scorePresentation.js'
 
 const FILTER_DEFAULTS = {
-  sources: [], postcodes: [], epc: [], benefits: [],
+  sources: [], postcodes: [], epc: [], benefits: [], matchLevel: '',
   minBeds: 0, minSqm: 0, maxSqm: 0,
   minPrice: 0, maxPrice: 0, minScore: 0, maxScore: 0,
   minYear: 0, maxYear: 0, maxMonthlyCharges: 0,
@@ -117,6 +118,7 @@ export function useListingReview({ listings, alerts, initialTriageFilter, initia
     if (filter.sources.length) list = list.filter(listing => filter.sources.includes(listing.source))
     if (filter.postcodes.length) list = list.filter(listing => filter.postcodes.includes(listing.postcode))
     if (filter.epc.length) list = list.filter(listing => filter.epc.includes(listing.epc_score))
+    if (filter.matchLevel) list = list.filter(listing => scoreBand(listing._score)?.key === filter.matchLevel)
     if (filter.minBeds > 0) list = list.filter(listing => (listing.bedrooms || 0) >= filter.minBeds)
     if (filter.minSqm > 0) list = list.filter(listing => (listing.surface_area || 0) >= filter.minSqm)
     if (filter.maxSqm > 0) list = list.filter(listing => (listing.surface_area || 0) <= filter.maxSqm)
@@ -166,6 +168,7 @@ export function useListingReview({ listings, alerts, initialTriageFilter, initia
   const activeFilterCount = computed(() => {
     const filter = filters.value
     return filter.sources.length + filter.postcodes.length + filter.epc.length + filter.benefits.length +
+      (filter.matchLevel ? 1 : 0) +
       (filter.minBeds > 0 ? 1 : 0) + (filter.minSqm > 0 ? 1 : 0) + (filter.maxSqm > 0 ? 1 : 0) +
       (filter.minPrice > 0 ? 1 : 0) + (filter.maxPrice > 0 ? 1 : 0) +
       (filter.minScore > 0 ? 1 : 0) + (filter.maxScore > 0 ? 1 : 0) +

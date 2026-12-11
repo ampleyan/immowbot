@@ -14,6 +14,7 @@ import MultiSelectChips from '../components/MultiSelectChips.vue'
 import Slider from '@vueform/slider'
 import LoadingSpinner from '../components/LoadingSpinner.vue'
 import { formatListingAddress } from './listingUtils.js'
+import { SCORE_BANDS } from './scorePresentation.js'
 import { useListingReview } from './useListingReview.js'
 
 const props = defineProps({
@@ -28,6 +29,7 @@ const listings = ref([])
 const lists = ref([])
 const alerts = ref([])
 const review = reactive(useListingReview({ listings, alerts, initialTriageFilter: () => props.triageFilter, initialSort: () => props.initialSort, rental: props.rental, username: props.username }))
+const selectedMatchLevel = computed(() => SCORE_BANDS.find(band => band.key === review.filters.matchLevel)?.shortLabel || '')
 const isMobile = ref(false)
 const drawerElement = ref(null)
 const mobileDetailOpen = computed(() => isMobile.value && Boolean(review.selectedListing))
@@ -380,11 +382,12 @@ function handleKeyboard(event) {
 
       <div class="filter-bar">
         <div class="filter-bar-header">
-          <div v-if="review.filters.sources.length || review.filters.postcodes.length || review.filters.epc.length || review.filters.benefits.length" class="filter-active-summary">
+          <div v-if="review.filters.sources.length || review.filters.postcodes.length || review.filters.epc.length || review.filters.benefits.length || review.filters.matchLevel" class="filter-active-summary">
             <button v-for="s in review.filters.sources" :key="'src-' + s" class="active-chip" type="button" @click="review.removeSingleChipFilter('sources', s)">{{ s }} ×</button>
             <button v-for="p in review.filters.postcodes" :key="'pc-' + p" class="active-chip" type="button" @click="review.removeSingleChipFilter('postcodes', p)">{{ p }} ×</button>
             <button v-for="e in review.filters.epc" :key="'epc-' + e" class="active-chip" type="button" @click="review.removeSingleChipFilter('epc', e)">{{ e }} ×</button>
             <button v-for="b in review.filters.benefits" :key="'ben-' + b" class="active-chip" type="button" @click="review.removeSingleChipFilter('benefits', b)">{{ b }} ×</button>
+            <button v-if="review.filters.matchLevel" class="active-chip" type="button" @click="review.filters.matchLevel = ''">{{ selectedMatchLevel }} ×</button>
           </div>
           <button class="filter-bar-toggle" @click="review.filterOpen = !review.filterOpen">
             <span class="filter-title">{{ review.filterOpen ? '− Filters' : '+ Filters' }}<span v-if="review.activeFilterCount" class="filter-count">{{ review.activeFilterCount }}</span></span>
@@ -408,6 +411,13 @@ function handleKeyboard(event) {
           <div class="filter-field">
             <label>Potential benefits</label>
             <MultiSelectChips v-model="review.filters.benefits" :options="review.availableBenefits" placeholder="Any potential benefit" />
+          </div>
+          <div class="filter-field">
+            <label>Match level</label>
+            <select v-model="review.filters.matchLevel">
+              <option value="">Any match level</option>
+              <option v-for="band in SCORE_BANDS" :key="band.key" :value="band.key">{{ band.label }}</option>
+            </select>
           </div>
           <button class="filter-advanced-toggle" type="button" :aria-expanded="review.advancedFiltersOpen" @click="review.advancedFiltersOpen = !review.advancedFiltersOpen">
             {{ review.advancedFiltersOpen ? 'Hide advanced filters' : 'More filters' }}
