@@ -1231,16 +1231,6 @@ html.theme-vlaams .search-input:focus { border-color: var(--gold); box-shadow: 0
 .cards-grid { display: grid; grid-template-columns: 1fr; }
 .review-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
 .review-side-panel { min-width: 0; align-self: start; }
-.review-layout.selected-property .card:not(.selected) .card-img,
-.review-layout.selected-property .card-desc { display: none; }
-.review-layout.selected-property .card-inner { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 0.65rem; padding: 0.65rem 0.75rem; }
-.review-layout.selected-property .card.no-select .card-inner { grid-template-columns: minmax(0, 1fr) auto; }
-.review-layout.selected-property .card.selected .card-inner { grid-template-columns: 20px minmax(220px, 0.8fr) minmax(0, 1.2fr) auto; }
-.review-layout.selected-property .card.selected.no-select .card-inner { grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr) auto; }
-.review-layout.selected-property .card.selected .card-inner { align-items: start; }
-.review-layout.selected-property .card.selected .card-img { overflow: visible; }
-.review-layout.selected-property .card.selected .card-img > img { border-radius: 8px 8px 0 0; }
-.review-layout.selected-property .card-data { min-width: 0; }
 .review-results { min-width: 0; }
 .card-expanded-map { margin-top: 0.55rem; border-radius: 8px; }
 .card-expanded-map .map-resize-handle { display: none; }

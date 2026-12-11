@@ -367,6 +367,7 @@ function handleKeyboard(event) {
     <div v-if="!listings.length && !listingsLoading && !listingsError" class="empty">{{ rental ? (collectionState.alive ? 'Matching rentals will appear here as they are saved.' : 'No rentals yet. Choose Run search above, or open Search settings to set filters first.') : 'No listings yet. Open Search settings and choose Save and run search.' }}</div>
 
     <template v-if="listings.length">
+      <section class="filter-shell" aria-label="Filter and sort listings">
       <div class="show-excluded-row">
         <input type="checkbox" id="show-excluded" v-model="review.showExcluded" />
         <label for="show-excluded">Show excluded ({{ review.excluded.length }})</label>
@@ -488,7 +489,7 @@ function handleKeyboard(event) {
         </div>
       </div>
 
-      <component :is="rental ? 'details' : 'div'" :class="{ 'rental-workflow-filters': rental }">
+      <component :is="rental ? 'details' : 'div'" :class="['status-wrap', { 'rental-workflow-filters': rental }]">
         <summary v-if="rental">Status and triage filters</summary>
         <div class="status-panel" role="group" aria-label="Status across all stored listings">
           <span class="status-scope">All stored</span>
@@ -507,20 +508,6 @@ function handleKeyboard(event) {
           <a v-if="!rental" class="status-export-btn" href="/api/export/interested" download title="Export interested properties to Excel">↓ Export</a>
         </div>
       </component>
-
-      <div v-if="review.followUps.length" class="follow-up-panel">
-        <div class="follow-up-header"><strong>Follow-ups</strong><span>{{ review.followUps.length }} open</span></div>
-        <div class="follow-up-list">
-          <button v-for="item in review.followUps" :key="item.url" :class="['follow-up-item', { overdue: item._workflow.next_follow_up_date < today }]" type="button" @click="toggleDetail(item.url)">
-            <span><strong>{{ formatListingAddress(item) || item.postcode || item.property_type || 'Property' }}</strong> · {{ item._workflow.status }}</span>
-            <span>{{ followUpLabel(item._workflow.next_follow_up_date) }}</span>
-          </button>
-        </div>
-        <details class="follow-up-calendar">
-          <summary>Show calendar</summary>
-          <FollowUpCalendar :listings="review.followUps" @select="toggleDetail" />
-        </details>
-      </div>
 
       <div class="toolbar">
         <span :class="['toolbar-count', { 'has-selection': review.nChecked > 0 }]">
@@ -550,6 +537,21 @@ function handleKeyboard(event) {
             <option value="distance">Closest to Grote Markt</option>
           </select>
         </label>
+      </div>
+      </section>
+
+      <div v-if="review.followUps.length" class="follow-up-panel">
+        <div class="follow-up-header"><strong>Follow-ups</strong><span>{{ review.followUps.length }} open</span></div>
+        <div class="follow-up-list">
+          <button v-for="item in review.followUps" :key="item.url" :class="['follow-up-item', { overdue: item._workflow.next_follow_up_date < today }]" type="button" @click="toggleDetail(item.url)">
+            <span><strong>{{ formatListingAddress(item) || item.postcode || item.property_type || 'Property' }}</strong> · {{ item._workflow.status }}</span>
+            <span>{{ followUpLabel(item._workflow.next_follow_up_date) }}</span>
+          </button>
+        </div>
+        <details class="follow-up-calendar">
+          <summary>Show calendar</summary>
+          <FollowUpCalendar :listings="review.followUps" @select="toggleDetail" />
+        </details>
       </div>
 
       <div v-if="!review.displayList.length && !listingsLoading && !listingsError" class="empty" role="status">
