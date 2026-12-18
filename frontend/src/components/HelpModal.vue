@@ -85,9 +85,9 @@ defineProps({
           <table class="help-table">
             <thead><tr><th>Component</th><th>Default weight</th><th>How it contributes</th></tr></thead>
             <tbody>
-              <tr><td>Price headroom</td><td>33%</td><td>Higher for prices further below your maximum budget</td></tr>
+              <tr><td>Price headroom</td><td>33%</td><td>Buy earns full budget points at 25% below the cap. Rent earns points in proportion to the amount below the cap.</td></tr>
               <tr><td>Surface area</td><td>28%</td><td>Reaches full credit at 125% of your minimum area</td></tr>
-              <tr><td>Bedrooms</td><td>17%</td><td>Reaches full credit at 125% of your minimum bedrooms</td></tr>
+              <tr><td>Bedrooms</td><td>17%</td><td>Buy earns full credit at your bedroom target. Rent earns full credit at 125% of its target.</td></tr>
               <tr><td>EPC</td><td>20%</td><td>A grades score highest; G scores zero</td></tr>
                             <tr><td>Value vs similar listings</td><td>Optional · 0%</td><td>Asking €/m² percentile among at least 3 similar listings in your collection</td></tr>
               <tr><td>Commute proximity</td><td>Optional · 0%</td><td>Distance-based estimate for your saved destinations, not route timing</td></tr>

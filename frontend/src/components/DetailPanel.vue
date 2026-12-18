@@ -524,6 +524,10 @@ function interactionDate(value) {
 
       <div v-if="listing._explanation" class="explanation-section">
         <div class="score-title">Why this property?</div>
+        <p v-if="listing._explanation.decision">
+          <strong>{{ listing._explanation.decision.label }}</strong>
+          · {{ listing._explanation.decision.reason }}
+        </p>
         <p>{{ listing._explanation.summary }}</p>
       </div>
       <div v-if="listing._commute" class="commute-section">

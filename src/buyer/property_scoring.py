@@ -41,15 +41,21 @@ def calculate_home_score(listing, config):
         # Data completeness is reported separately from desirability. Missing
         # scraped fields must not directly lower a listing's match score.
         active_weights = {}
+        buying = listing.get("transaction_type") != "rent"
         if config.get("max_price") is not None:
             price = listing.get("price")
             factors["price"] = _price_headroom(price, config["max_price"]) if price not in (None, "") else 0
+            if buying:
+                # A 25% buffer earns full credit on the Buy budget factor.
+                factors["price"] = min(1.0, factors["price"] / 0.25)
             active_weights["price"] = weights["price"]
         if config.get("min_surface_area") is not None:
             factors["surface_area"] = _ratio_above_minimum(listing.get("surface_area") or 0, config["min_surface_area"])
             active_weights["surface_area"] = weights["surface_area"]
         if config.get("min_bedrooms") is not None:
             factors["bedrooms"] = _ratio_above_minimum(listing.get("bedrooms") or 0, config["min_bedrooms"])
+            if buying and config["min_bedrooms"] > 0:
+                factors["bedrooms"] = min(1.0, max(0, listing.get("bedrooms") or 0) / config["min_bedrooms"])
             active_weights["bedrooms"] = weights["bedrooms"]
         if config.get("epc_labels"):
             factors["epc"] = EPC_FACTOR.get(_epc_label(listing.get("epc_score")), 0)

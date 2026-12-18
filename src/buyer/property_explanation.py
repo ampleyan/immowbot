@@ -11,10 +11,29 @@ LABELS = {
 }
 
 
+def _buy_decision(listing, score, exclusions, purchase):
+    if listing.get("transaction_type") == "rent":
+        return None
+    if exclusions:
+        if all(reason.startswith("missing:") for reason in exclusions):
+            return {"label": "Check first", "reason": "; ".join(exclusions)}
+        return {"label": "Misses a must-have", "reason": exclusions[0]}
+    if purchase and purchase.get("available") and purchase.get("cash_surplus", 0) < 0:
+        return {"label": "Check first", "reason": "Your purchase estimate shows a cash shortfall."}
+    if listing.get("monthly_charges") in (None, "") and listing.get("property_type") == "apartment":
+        return {"label": "Check first", "reason": "Ask the agent about monthly common charges."}
+    if score is None:
+        return {"label": "Check first", "reason": "There is no match score for this listing yet."}
+    if int(score + 0.5) >= 75:
+        return {"label": "Ready to shortlist", "reason": "Passes your search filters and has a strong match score."}
+    return {"label": "Lower priority", "reason": "Review the score breakdown against your preferences."}
+
+
 def explain_property(listing, score, exclusions, purchase, commute=None, factors=None):
+    decision = _buy_decision(listing, score, exclusions, purchase)
     if exclusions:
         reasons = ", ".join(exclusions)
-        return {"summary": "Excluded because it fails: " + reasons + ".", "strengths": [], "weaknesses": [reasons]}
+        return {"summary": "Excluded because it fails: " + reasons + ".", "strengths": [], "weaknesses": [reasons], "decision": decision}
     strengths = []
     weaknesses = []
     for key, ratio in sorted((factors or {}).items(), key=lambda item: item[1], reverse=True):
@@ -59,4 +78,4 @@ def explain_property(listing, score, exclusions, purchase, commute=None, factors
             summary += " Monthly charges are not reported, so the full monthly cost is unknown."
     if commute and commute.get("available"):
         summary += " Commute fit is a rough distance-based estimate, not route timing."
-    return {"summary": summary, "strengths": strengths[:3], "weaknesses": weaknesses[:3]}
+    return {"summary": summary, "strengths": strengths[:3], "weaknesses": weaknesses[:3], "decision": decision}
