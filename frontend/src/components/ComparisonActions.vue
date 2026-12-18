@@ -13,6 +13,8 @@ const selectedList = ref('')
 const note = ref(props.listing._note || '')
 const status = ref(props.listing._workflow?.status || 'New')
 const saving = ref('')
+const noteFeedback = ref('')
+const buying = computed(() => props.listing.transaction_type !== 'rent')
 const CREATE_OPT = 'new'
 
 const listIds = computed(() => new Set((props.listing._list_ids || []).map(id => String(id))))
@@ -47,9 +49,13 @@ async function addToList() {
 
 async function saveNote() {
   saving.value = 'note'
+  noteFeedback.value = ''
   try {
     await api.saveNote(props.listing.source, String(props.listing.source_listing_id), note.value)
+    noteFeedback.value = 'Note saved.'
     emit('updated')
+  } catch {
+    noteFeedback.value = 'Could not save your note. Try again.'
   } finally {
     saving.value = ''
   }
@@ -77,10 +83,12 @@ async function savePipeline() {
       <input v-if="selectedList === CREATE_OPT" v-model="newListName" type="text" placeholder="List name…" aria-label="New list name" />
       <button type="button" class="btn btn-secondary btn-sm add-list" :disabled="!selectedList || saving === 'list'" @click="addToList">{{ saving === 'list' ? 'Saving…' : 'Add' }}</button>
     </div>
+    <strong v-if="buying">What would change your mind?</strong>
     <div class="comparison-action-row">
-      <textarea v-model="note" rows="2" placeholder="Notes about this property…" aria-label="Property note"></textarea>
+      <textarea v-model="note" rows="2" :placeholder="buying ? 'e.g. Ask about planned lift work' : 'Notes about this property…'" :aria-label="buying ? 'What would change your mind?' : 'Property note'" @input="noteFeedback = ''"></textarea>
       <button type="button" class="btn btn-secondary btn-sm save-note" :disabled="saving === 'note'" @click="saveNote">{{ saving === 'note' ? 'Saving…' : 'Save note' }}</button>
     </div>
+    <p v-if="noteFeedback" role="status">{{ noteFeedback }}</p>
     <div class="comparison-action-row">
       <select v-model="status" class="pipeline-status" aria-label="Pipeline status">
         <option>New</option><option>Interested</option><option>Contacted</option><option>Visit planned</option><option>Offer</option><option>Rejected</option>

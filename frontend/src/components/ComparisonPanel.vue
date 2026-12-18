@@ -10,9 +10,27 @@ const imageIndexes = ref({})
 
 const rental = computed(() => props.listings.some(listing => listing.transaction_type === 'rent'))
 
+const decisionRows = [
+  ['Next step', listing => {
+    const decision = listing._explanation?.decision
+    return decision ? `${decision.label}. ${decision.reason}` : 'Review listing details'
+  }],
+  ['Search requirements', listing => listing._exclusions?.join(' · ') || 'Passes search filters'],
+  ['Monthly common charges', listing => {
+    const charges = listing.monthly_charges
+    return charges == null || charges === '' || !Number.isFinite(Number(charges))
+      ? 'Ask agent'
+      : `€${Number(charges).toLocaleString('nl-BE')} / month`
+  }],
+  ['Estimated commute', listing => listing._commute?.destinations?.map(
+    destination => `${destination.name}: ~${destination.minutes} min (${destination.mode}, straight-line estimate)`
+  ).join(' · ') || 'Unavailable'],
+]
+
 const rows = computed(() => [
   [rental.value ? 'Monthly rent' : 'Price', l => l.price ? `€${Math.round(l.price).toLocaleString('nl-BE')}` : 'Unknown'],
   [rental.value ? 'Monthly rent / m²' : 'Price / m²', l => l.price && l.surface_area ? `€${Math.round(l.price / l.surface_area).toLocaleString('nl-BE')}` : 'Unknown'],
+  ...(!rental.value ? decisionRows : []),
   ['Score', l => l._score == null ? 'Unknown' : `${Math.round(l._score)} / 100`],
   ['Surface', l => l.surface_area ? `${Math.round(l.surface_area)} m²` : 'Unknown'],
   ['Bedrooms', l => l.bedrooms ?? 'Unknown'],
@@ -87,7 +105,7 @@ function rowDiffers(row) {
         </article>
       </div>
       <div class="comparison-difference-note"><span class="comparison-difference-swatch"></span>Differences highlighted</div>
-      <div class="comparison-scroll"><table><thead><tr><th>Property</th><th v-for="listing in sortedListings" :key="listing.url">{{ listing.postcode || listing.source }} <button class="comparison-remove" type="button" @click="emit('remove', listing.url)" aria-label="Remove property">×</button></th></tr></thead><tbody><tr v-for="row in rows" :key="row[0]"><th>{{ row[0] }}</th><td v-for="listing in sortedListings" :key="listing.url + row[0]" :class="{ 'comparison-difference': rowDiffers(row) }"><a v-if="row[0] === 'Portal' && listing.url" class="comparison-portal-link" :href="listing.url" target="_blank" rel="noopener noreferrer">{{ row[1](listing) }}</a><span v-else>{{ row[1](listing) }}</span></td></tr></tbody></table></div>
+      <div class="comparison-scroll"><table><thead><tr><th>Property</th><th v-for="listing in sortedListings" :key="listing.url">{{ formatListingAddress(listing) }} <button class="comparison-remove" type="button" @click="emit('remove', listing.url)" aria-label="Remove property">×</button></th></tr></thead><tbody><tr v-for="row in rows" :key="row[0]"><th>{{ row[0] }}</th><td v-for="listing in sortedListings" :key="listing.url + row[0]" :class="{ 'comparison-difference': rowDiffers(row) }"><a v-if="row[0] === 'Portal' && listing.url" class="comparison-portal-link" :href="listing.url" target="_blank" rel="noopener noreferrer">{{ row[1](listing) }}</a><span v-else>{{ row[1](listing) }}</span></td></tr></tbody></table></div>
     </section>
   </div>
 </template>
