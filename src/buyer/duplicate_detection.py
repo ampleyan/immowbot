@@ -12,12 +12,36 @@ def _normalized(value):
     return re.sub(r"[^a-z0-9]", "", str(value or "").lower())
 
 
+def _street_identity(listing):
+    """Read either portal's address order while keeping house and unit numbers."""
+    for field in ("address", "location", "street", "name"):
+        value = str(listing.get(field) or "").strip().casefold()
+        prefix = re.fullmatch(r"([^,\d]+),\s*\d{4},\s*(.+)", value)
+        suffix = re.fullmatch(r"(.+),\s*\d{4}\s+([^,\d]+)", value)
+        if prefix:
+            city, street = prefix.groups()
+        elif suffix:
+            street, city = suffix.groups()
+        else:
+            street = value
+            city = listing.get("city") or listing.get("municipality")
+            if field == "street" and listing.get("house_number") and not re.search(r"\d", street):
+                street += f" {listing['house_number']}"
+        if city and re.fullmatch(r"[^,]+\s+\d+[a-z]?(?:\s*(?:/|bus\s+|box\s+)\s*\w+)?", street):
+            return _normalized(city), " ".join(street.split())
+    return None
+
+
 def duplicate_groups(listings):
     groups = []
     used = set()
     normalized = []
     by_address_postcode = defaultdict(list)
+    by_street = defaultdict(list)
+    street_keys = [_street_identity(listing) for listing in listings]
     for index, listing in enumerate(listings):
+        if street_keys[index]:
+            by_street[street_keys[index]].append(index)
         address = _address(listing)
         postcode = _normalized(listing.get("postcode"))
         normalized.append((address, postcode))
@@ -30,8 +54,10 @@ def duplicate_groups(listings):
         address, postcode = normalized[index]
         matches = [listing]
         signals = []
-        for other_index in by_address_postcode.get((address, postcode), ()):
-            if other_index <= index:
+        candidates = set(by_address_postcode.get((address, postcode), ()))
+        candidates.update(by_street.get(street_keys[index], ()))
+        for other_index in sorted(candidates):
+            if other_index <= index or other_index in used:
                 continue
             other = listings[other_index]
             other_address, other_postcode = normalized[other_index]
@@ -41,11 +67,19 @@ def duplicate_groups(listings):
             same_price = listing.get("price") not in (None, "") and other.get("price") not in (None, "") and listing.get("price") == other.get("price")
             same_surface = listing.get("surface_area") and other.get("surface_area") and abs(listing["surface_area"] - other["surface_area"]) <= max(5, listing["surface_area"] * 0.05)
             same_bedrooms = listing.get("bedrooms") not in (None, "") and other.get("bedrooms") not in (None, "") and listing.get("bedrooms") == other.get("bedrooms")
-            matching_details = same_address and same_postcode and same_price and same_surface
+            same_street = bool(street_keys[index] and street_keys[index] == street_keys[other_index])
+            cross_portal_match = (
+                same_street and listing.get("source") != other.get("source")
+                and _normalized(listing.get("property_type")) == _normalized(other.get("property_type"))
+                and same_bedrooms
+            )
+            matching_details = same_price and same_surface and (
+                (same_address and same_postcode) or cross_portal_match
+            )
             if matching_details:
                 matches.append(other)
                 used.add(other_index)
-                signals.append({"source": other.get("source"), "signals": [name for name, value in (("address", same_address), ("postcode", same_postcode), ("coordinates", close_coords), ("price", same_price), ("surface", same_surface), ("bedrooms", same_bedrooms)) if value]})
+                signals.append({"source": other.get("source"), "signals": [name for name, value in (("address", same_address or same_street), ("postcode", same_postcode), ("coordinates", close_coords), ("price", same_price), ("surface", same_surface), ("bedrooms", same_bedrooms)) if value]})
         if len(matches) > 1:
             confidence = "high" if any(item["signals"] and ("address" in item["signals"] or len(item["signals"]) >= 3) for item in signals) else "medium"
             groups.append({"canonical": matches[0], "offers": matches, "confidence": confidence, "signals": signals})

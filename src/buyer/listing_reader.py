@@ -155,8 +155,8 @@ def read_listing_results(store, user_id, search_id, selected_keys=None, transact
     if full_read:
         listings = all_listings
         duplicate_keys = {
-            (offer.get('source'), str(offer.get('source_listing_id', '')))
-            for group in duplicate_groups(all_listings)
+            (offer.get('source'), str(offer.get('source_listing_id', ''))): group_id
+            for group_id, group in enumerate(duplicate_groups(all_listings))
             for offer in group['offers']
         }
     else:
@@ -199,6 +199,7 @@ def read_listing_results(store, user_id, search_id, selected_keys=None, transact
         }
         if full_read:
             result['_is_duplicate'] = key in duplicate_keys
+            result['_duplicate_group'] = duplicate_keys.get(key)
         results.append({**listing, **result})
 
     if full_read:

@@ -160,7 +160,14 @@ export function useListingReview({ listings, alerts, initialTriageFilter, initia
     })
     const matching = sortListings(list.filter(listing => !listing._exclusions?.length), sortBy.value)
     const excludedResults = sortListings(list.filter(listing => listing._exclusions?.length > 0), sortBy.value)
-    return [...matching, ...(showExcluded.value ? excludedResults : [])]
+    const seenGroups = new Set()
+    return [...matching, ...(showExcluded.value ? excludedResults : [])].filter(listing => {
+      const group = listing._duplicate_group
+      if (group == null) return true
+      if (seenGroups.has(group)) return false
+      seenGroups.add(group)
+      return true
+    })
   })
 
   const nChecked = computed(() => checked.value.size)
