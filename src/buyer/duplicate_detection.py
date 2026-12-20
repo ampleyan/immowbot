@@ -19,10 +19,13 @@ def _street_identity(listing):
         value = str(listing.get(field) or "").strip().casefold()
         prefix = re.fullmatch(r"([^,\d]+),\s*\d{4},\s*(.+)", value)
         suffix = re.fullmatch(r"(.+),\s*\d{4}\s+([^,\d]+)", value)
+        city_before_postcode = re.fullmatch(r"(.+),\s*([^,\d]+),\s*\d{4}", value)
         if prefix:
             city, street = prefix.groups()
         elif suffix:
             street, city = suffix.groups()
+        elif city_before_postcode:
+            street, city = city_before_postcode.groups()
         else:
             street = value
             city = listing.get("city") or listing.get("municipality")
@@ -63,8 +66,9 @@ def _matching_description(first, second):
     if len(shorter) < 160:
         return False
     # Portals can prepend different titles to the same agency description.
-    middle = len(shorter) // 2
-    return shorter[40:160] in longer and shorter[middle:middle + 100] in longer
+    chunks = [shorter[start:start + 80] for start in range(0, len(shorter) - 79, 80)]
+    shared = sum(chunk in longer for chunk in chunks)
+    return shared >= 2 and shared / len(chunks) >= 0.6
 
 
 def duplicate_groups(listings):
