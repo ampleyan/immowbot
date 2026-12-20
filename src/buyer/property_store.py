@@ -432,7 +432,7 @@ class PropertyStore:
     def latest_listings(self, transaction_type, user_id=None):
         rows = self.connection.execute(
             """SELECT latest.payload_json, COALESCE(result.first_seen_at, l.first_seen_at) AS first_seen_at, l.last_seen_at, l.availability_status,
-                      latest.observed_at AS last_updated_at,
+                      latest.observed_at AS last_updated_at, previous.price AS previous_price,
                       EXISTS(
                           SELECT 1 FROM listing_versions lv_old
                           WHERE lv_old.listing_id = l.id AND lv_old.id < latest.id
@@ -448,6 +448,14 @@ class PropertyStore:
                    ORDER BY lv.id DESC
                    LIMIT 1
                ) latest ON TRUE
+               LEFT JOIN LATERAL (
+                   SELECT (lv.payload_json->>'price')::NUMERIC AS price
+                   FROM listing_versions lv
+                   WHERE lv.listing_id = l.id AND lv.id < latest.id
+                     AND (lv.payload_json->>'price')::NUMERIC <> (latest.payload_json->>'price')::NUMERIC
+                   ORDER BY lv.id DESC
+                   LIMIT 1
+               ) previous ON TRUE
                WHERE l.transaction_type = %s
                  AND (%s::bigint IS NULL OR NOT result.hidden)
                """,
@@ -461,6 +469,7 @@ class PropertyStore:
             item["_last_updated_at"] = row["last_updated_at"].isoformat() if hasattr(row["last_updated_at"], "isoformat") else row["last_updated_at"]
             item["_availability_status"] = row["availability_status"]
             item["_price_reduced"] = bool(row["price_reduced"])
+            item["_previous_price"] = float(row["previous_price"]) if row["previous_price"] is not None else None
             result.append(item)
         return result
 
