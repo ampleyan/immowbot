@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api.js'
+import TopPicks from '../components/TopPicks.vue'
 
 type Automation = { enabled: boolean; interval_days: number; run_at: string; next_run_at: string | null; last_run_at: string | null }
 type LastRun = { status: string; finished_at: string | null; new_matches: number | null }
@@ -134,6 +135,7 @@ onMounted(load)
       </section>
       <p v-else class="today-quiet">No unread alerts. <RouterLink to="/alerts">See past alerts</RouterLink></p>
 
+      <TopPicks />
       <div class="today-panels">
         <section v-for="panel in panels" :key="panel.key" :class="['today-panel', `today-panel-${panel.key}`]" :aria-label="`${panel.name} workspace`">
           <header>

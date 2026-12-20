@@ -7,6 +7,15 @@ import DetailPanel from '../components/DetailPanel.vue'
 const emit = defineEmits(['alerts-cleared'])
 
 const listings = ref([])
+const eventsByListing = ref(new Map())
+const listingKey = item => `${item.source}:${item.source_listing_id}`
+const alertTime = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Brussels',
+})
+function formatAlertTime(value) {
+  const date = new Date(value)
+  return value && Number.isFinite(date.getTime()) ? alertTime.format(date) : 'Time unavailable'
+}
 const loading = ref(true)
 const error = ref('')
 const actionError = ref('')
@@ -19,7 +28,16 @@ async function load() {
     const alerts = await api.getAlerts()
     const unread = alerts.filter(a => !a.read_at)
     if (!unread.length) { listings.value = []; return }
-    const ids = unread.map(a => ({ source: a.source, source_listing_id: a.source_listing_id }))
+    const grouped = new Map()
+    for (const alert of unread) {
+      const key = listingKey(alert)
+      if (!grouped.has(key)) grouped.set(key, [])
+      grouped.get(key).push(alert)
+    }
+    eventsByListing.value = grouped
+    const ids = Array.from(grouped.values(), ([alert]) => ({
+      source: alert.source, source_listing_id: alert.source_listing_id,
+    }))
     listings.value = await api.getListingsBatch(ids)
   } catch (e) {
     error.value = e.message
@@ -63,6 +81,9 @@ onMounted(load)
     <div v-else-if="!listings.length" class="alerts-view-empty">No new alerts. New matches will appear here after a collection.</div>
     <div v-else class="cards-grid">
       <template v-for="listing in listings" :key="listing.source + ':' + listing.source_listing_id">
+        <div v-for="alert in eventsByListing.get(listingKey(listing))" :key="alert.id">
+          {{ alert.message }} · <time :datetime="alert.created_at">{{ formatAlertTime(alert.created_at) }}</time>
+        </div>
         <PropertyCard
           :listing="listing"
           :showSelect="false"
