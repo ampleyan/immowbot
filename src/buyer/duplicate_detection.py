@@ -1,5 +1,6 @@
 from collections import defaultdict
 from math import hypot
+from html import unescape
 import re
 
 
@@ -37,7 +38,7 @@ def _building_key(identity):
     if not identity:
         return None
     city, street = identity
-    return city, re.sub(r"(?<=\d)([a-z]?) \d{3}$", r"\1", street)
+    return city, re.sub(r"(?<=\d)([a-z]?) \d{1,4}$", r"\1", street)
 
 
 def _unit_matches_floor(first, second, first_key, second_key):
@@ -49,8 +50,21 @@ def _unit_matches_floor(first, second, first_key, second_key):
         building = _building_key(identity)
         if identity != building and other_identity == building:
             unit = identity[1].rsplit(" ", 1)[-1]
-            return str(other.get("floor")) == str(int(unit) // 100)
+            return len(unit) == 3 and str(other.get("floor")) == str(int(unit) // 100)
     return False
+
+
+def _matching_description(first, second):
+    descriptions = [
+        _normalized(re.sub(r"<[^>]*>", "", unescape(item.get("description") or "")))
+        for item in (first, second)
+    ]
+    shorter, longer = sorted(descriptions, key=len)
+    if len(shorter) < 160:
+        return False
+    # Portals can prepend different titles to the same agency description.
+    middle = len(shorter) // 2
+    return shorter[40:160] in longer and shorter[middle:middle + 100] in longer
 
 
 def duplicate_groups(listings):
@@ -90,6 +104,14 @@ def duplicate_groups(listings):
             same_bedrooms = listing.get("bedrooms") not in (None, "") and other.get("bedrooms") not in (None, "") and listing.get("bedrooms") == other.get("bedrooms")
             same_street = bool(street_keys[index] and street_keys[index] == street_keys[other_index])
             unit_match = len(matches) == 1 and _unit_matches_floor(listing, other, street_keys[index], street_keys[other_index])
+            unit_omitted = (
+                street_keys[index] and street_keys[other_index]
+                and _building_key(street_keys[index]) == _building_key(street_keys[other_index])
+                and ((street_keys[index] == _building_key(street_keys[index]))
+                     != (street_keys[other_index] == _building_key(street_keys[other_index])))
+            )
+            if len(matches) == 1 and unit_omitted and listing.get("surface_area") == other.get("surface_area"):
+                unit_match = unit_match or _matching_description(listing, other)
             cross_portal_match = (
                 (same_street or unit_match) and listing.get("source") != other.get("source")
                 and _normalized(listing.get("property_type")) == _normalized(other.get("property_type"))

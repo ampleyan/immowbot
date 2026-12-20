@@ -152,14 +152,24 @@ def read_listing_results(store, user_id, search_id, selected_keys=None, transact
     all_listings = store.latest_listings(transaction_type, user_id)
 
     full_read = selected_keys is None
-    if full_read:
-        listings = all_listings
-        duplicate_keys = {
-            (offer.get('source'), str(offer.get('source_listing_id', ''))): group_id
-            for group_id, group in enumerate(duplicate_groups(all_listings))
-            for offer in group['offers']
-        }
-    else:
+    groups = duplicate_groups(all_listings)
+    duplicate_keys = {}
+    translations = {}
+    for group_id, group in enumerate(groups):
+        offers = group['offers']
+        translation = next((
+            offer['description_english'] for offer in offers
+            if (offer.get('description_english') or '').strip()
+            and offer['description_english'].strip() != (offer.get('description') or '').strip()
+        ), None)
+        for offer in offers:
+            key = (offer.get('source'), str(offer.get('source_listing_id', '')))
+            duplicate_keys[key] = group_id
+            if translation:
+                translations[key] = translation
+
+    listings = all_listings
+    if not full_read:
         selected_keys = set(selected_keys)
         if not selected_keys:
             return []
@@ -167,7 +177,6 @@ def read_listing_results(store, user_id, search_id, selected_keys=None, transact
             listing for listing in all_listings
             if (listing.get('source'), str(listing.get('source_listing_id', ''))) in selected_keys
         ]
-        duplicate_keys = set()
 
     all_notes = store.get_all_notes(user_id)
     listing_keys = [
@@ -183,7 +192,9 @@ def read_listing_results(store, user_id, search_id, selected_keys=None, transact
         source = listing.get('source', '')
         source_listing_id = str(listing.get('source_listing_id', ''))
         key = (source, source_listing_id)
-        purchase_estimate = listing['_purchase_estimate']
+        english = (listing.get('description_english') or '').strip()
+        if key in translations and (not english or english == (listing.get('description') or '').strip()):
+            listing['description_english'] = translations[key]
         if full_read and (not listing.get('agent_phone') or not listing.get('agent_email')):
             extracted = extract_contact_from_listing(listing)
             if not listing.get('agent_phone') and extracted['phone']:
