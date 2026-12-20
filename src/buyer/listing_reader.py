@@ -146,27 +146,83 @@ def score_listing_context(listings, config, transaction_type="sale", market_pool
     return results
 
 
+SHARED_PROPERTY_FIELDS = (
+    "description", "surface_area", "bedrooms", "bathrooms", "floor",
+    "construction_year", "renovation_year", "building_state", "heating_type",
+    "terrace", "garden", "parking", "outdoor_terrace", "outdoor_garden",
+    "outdoor_surface", "epc_score", "epc_value", "epc_certificate_number",
+    "renovation_obligation", "monthly_charges", "cadastral_income", "p_score",
+    "g_score", "solar_panels", "latitude", "longitude",
+)
+
+
+def _missing(value):
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _offer_images(offer):
+    images = offer.get("images")
+    details = offer.get("all_property_details") or {}
+    candidates = [
+        offer.get("image_url_1"), offer.get("image_url_2"), offer.get("image_url"),
+        *(images if isinstance(images, list) else []),
+        *(value for key, value in details.items() if re.fullmatch(r"Image \d+ URL", key, re.I)),
+    ]
+    return [url for url in candidates if isinstance(url, str) and url.startswith(("http://", "https://"))]
+
+
+def _enrich_duplicate_offer(offer, donors, translation):
+    enriched = dict(offer)
+    sources = {}
+    for donor in donors:
+        for field in SHARED_PROPERTY_FIELDS:
+            if _missing(enriched.get(field)) and not _missing(donor.get(field)):
+                enriched[field] = donor[field]
+                sources[field] = donor.get("source")
+    english = (offer.get("description_english") or "").strip()
+    if translation and (not english or english == (offer.get("description") or "").strip()):
+        enriched["description_english"] = translation["description_english"]
+        sources["description_english"] = translation.get("source")
+    images = list(dict.fromkeys(url for item in (offer, *donors) for url in _offer_images(item)))
+    if images:
+        enriched["images"] = images
+    if sources:
+        enriched["_property_field_sources"] = sources
+    return enriched
+
+
 def read_listing_results(store, user_id, search_id, selected_keys=None, transaction_type="sale"):
     """Load and enrich full or selected Listing results while preserving each payload."""
     config = store.get_search(search_id)['config']
-    all_listings = store.latest_listings(transaction_type, user_id)
+    offers_for_user = store.latest_listings(transaction_type, user_id, include_hidden=True)
+    visible = [offer for offer in offers_for_user if not offer.pop('_result_hidden', False)]
+    all_listings = visible
+    originals = {(offer.get('source'), str(offer.get('source_listing_id', ''))): offer for offer in visible}
 
     full_read = selected_keys is None
-    groups = duplicate_groups(all_listings)
+    visible_ids = {id(offer) for offer in visible}
+    groups = duplicate_groups(visible + [offer for offer in offers_for_user if id(offer) not in visible_ids])
     duplicate_keys = {}
-    translations = {}
+    merged = {}
     for group_id, group in enumerate(groups):
-        offers = group['offers']
+        offers = sorted(group['offers'], key=lambda offer: (
+            sum(not _missing(offer.get(field)) for field in SHARED_PROPERTY_FIELDS),
+            len(_offer_images(offer)),
+        ), reverse=True)
+        visible_count = sum(id(offer) in visible_ids for offer in offers)
         translation = next((
-            offer['description_english'] for offer in offers
+            offer for offer in offers
             if (offer.get('description_english') or '').strip()
             and offer['description_english'].strip() != (offer.get('description') or '').strip()
         ), None)
         for offer in offers:
             key = (offer.get('source'), str(offer.get('source_listing_id', '')))
-            duplicate_keys[key] = group_id
-            if translation:
-                translations[key] = translation
+            if id(offer) not in visible_ids:
+                continue
+            if visible_count > 1:
+                duplicate_keys[key] = group_id
+            merged[key] = _enrich_duplicate_offer(offer, [donor for donor in offers if donor is not offer], translation)
+    all_listings = [merged.get(key, offer) for key, offer in originals.items()]
 
     listings = all_listings
     if not full_read:
@@ -192,11 +248,8 @@ def read_listing_results(store, user_id, search_id, selected_keys=None, transact
         source = listing.get('source', '')
         source_listing_id = str(listing.get('source_listing_id', ''))
         key = (source, source_listing_id)
-        english = (listing.get('description_english') or '').strip()
-        if key in translations and (not english or english == (listing.get('description') or '').strip()):
-            listing['description_english'] = translations[key]
         if full_read and (not listing.get('agent_phone') or not listing.get('agent_email')):
-            extracted = extract_contact_from_listing(listing)
+            extracted = extract_contact_from_listing(originals[key])
             if not listing.get('agent_phone') and extracted['phone']:
                 listing['agent_phone'] = extracted['phone']
             if not listing.get('agent_email') and extracted['email']:

@@ -429,10 +429,10 @@ class PropertyStore:
         ).fetchone()
         return row["payload_json"] if row else None
 
-    def latest_listings(self, transaction_type, user_id=None):
+    def latest_listings(self, transaction_type, user_id=None, *, include_hidden=False):
         rows = self.connection.execute(
             """SELECT latest.payload_json, COALESCE(result.first_seen_at, l.first_seen_at) AS first_seen_at, l.last_seen_at, l.availability_status,
-                      latest.observed_at AS last_updated_at, previous.price AS previous_price,
+                      result.hidden AS result_hidden, latest.observed_at AS last_updated_at, previous.price AS previous_price,
                       EXISTS(
                           SELECT 1 FROM listing_versions lv_old
                           WHERE lv_old.listing_id = l.id AND lv_old.id < latest.id
@@ -457,9 +457,9 @@ class PropertyStore:
                    LIMIT 1
                ) previous ON TRUE
                WHERE l.transaction_type = %s
-                 AND (%s::bigint IS NULL OR NOT result.hidden)
+                 AND (%s::bigint IS NULL OR (result.listing_id IS NOT NULL AND (%s OR NOT result.hidden)))
                """,
-            (user_id, transaction_type, user_id),
+            (user_id, transaction_type, user_id, include_hidden),
         ).fetchall()
         result = []
         for row in rows:
@@ -470,6 +470,8 @@ class PropertyStore:
             item["_availability_status"] = row["availability_status"]
             item["_price_reduced"] = bool(row["price_reduced"])
             item["_previous_price"] = float(row["previous_price"]) if row["previous_price"] is not None else None
+            if include_hidden:
+                item["_result_hidden"] = bool(row["result_hidden"])
             result.append(item)
         return result
 
